@@ -3,10 +3,9 @@
 from pathlib import Path  # Pad-object voor platformonafhankelijke paden
 
 # ---------------------------------------------------------------- soort beoordeling
-# "3_klassen": matig / gemiddeld / goed                      (grenzen uit data/Grenzen_3.csv)
-# "sterren":   0 tot 5 sterren                              (grenzen uit data/Grenzen_5.csv)
-# Na het wisselen: python scripts/run_pipeline.py (de pipeline ziet dat config.py veranderd is)
-BEOORDELING = "3_klassen"
+# "sterren": 1 tot 5 sterren (grenzen in GRENZEN_STERREN hieronder) en checks (✓/✗, zie KI_CHECKS)
+# "3_klassen": oude indeling matig / gemiddeld / goed (wordt door de nieuwe scripts niet meer gebruikt)
+BEOORDELING = "sterren"
 
 # ---------------------------------------------------------------- paden
 BASIS_MAP = Path(__file__).resolve().parent  # Map waarin dit bestand staat
@@ -36,9 +35,6 @@ WFS_KANSEN = {  # WFS-laagnaam -> lokaal GeoPackage-bestand
     "LIWO_Basis:overstromingskansen_actueel_faalkans_niet_primair": KANSEN_NIET_PRIMAIR,  # Niet-primair
 }
 
-# Pipeline (scripts/run_pipeline.py)
-MAX_LEEFTIJD_DAGEN = 30  # Kwaliteitsstap opnieuw draaien als de uitvoer ouder is (leeftijd-KI hangt af van vandaag)
-
 # Voorbewerkte uitvoerbestanden
 SCENARIOS_BESTAND = VERWERKT_MAP / "scenarios.parquet"  # Tabel met alle scenario's
 BRESLOCATIES_BESTAND = VERWERKT_MAP / "breslocaties.parquet"  # Unieke breslocaties (punten)
@@ -67,20 +63,27 @@ KLEUREN = {
 # ---------------------------------------------------------------- sterren (KI = kwaliteitsindicator)
 MAX_STERREN = 5  # Maximaal aantal sterren
 
-# Per KI: kolomnaam in scenarios.parquet en het label voor in de UI
-# Alleen deze indicatoren worden in het dashboard getoond (en tellen mee in de totaalscore).
-# Bodemhoogte en software worden nog wel berekend, maar staan hier (nu) niet in.
+# KI's die per scenario bepaald worden (stap 01c); 02b, 03a en 04 vatten deze samen. Spreiding herhalingstijd komt per breslocatie (02b)
+KI_SCENARIO = ["KI_metadata", "KI_leeftijd", "KI_resolutie", "KI_software", "KI_onderscheidend", "KI_water"]
+
+# Per KI: kolomnaam en het label in het dashboard (stap 06), in deze volgorde; alle tellen mee in de totaalscore
 KI_KOLOMMEN = {
-    "ki_metadata": "Metadata",
-    "ki_leeftijd": "Leeftijd scenario",
-    "ki_resolutie": "Resolutie",
-    "ki_frequentie": "Spreiding herhalingstijd",
+    "KI_metadata": "Metadata",
+    "KI_leeftijd": "Leeftijd scenario",
+    "KI_resolutie": "Resolutie",
+    "KI_software": "Berekeningsmethode",
+    "KI_onderscheidend": "Onderscheidendheid",
+    "KI_water": "Buitenwater goed afgeknipt",
+    "KI_bressen": "Eén breslocatie per traject(deel)",
+    "KI_frequentie": "Spreiding herhalingstijd",
 }
-# Niet tonen in de scenariotabel van het overzicht per breslocatie: deze is voor alle scenario's op een locatie gelijk
-KI_NIET_IN_OVERZICHTTABEL = ["ki_frequentie"]
-# Bij sterren is er (nog) geen grens voor de herhalingstijd in Grenzen_5.csv: dan niet tonen
-if BEOORDELING == "sterren":
-    del KI_KOLOMMEN["ki_frequentie"]
+# Niet tonen per scenario: deze is voor alle scenario's op een breslocatie gelijk (alleen in het overzicht)
+KI_NIET_IN_OVERZICHTTABEL = ["KI_frequentie"]
+# KI's die alleen bij lijnen horen (niet tonen bij breslocaties en scenario's)
+KI_ALLEEN_LIJNEN = ["KI_bressen"]
+# KI's die een check zijn (✓ goed / ✗ niet goed) in plaats van sterren; in het gemiddelde telt ✓ als CHECK_GOED en ✗ als CHECK_FOUT
+KI_CHECKS = ["KI_onderscheidend", "KI_water", "KI_bressen"]
+CHECK_GOED, CHECK_FOUT = 5, 1
 
 # ---------------------------------------------------------------- kolomnamen bres-shapefile
 # Mapping van de afgekapte shapefile-namen naar leesbare namen
@@ -111,31 +114,38 @@ SIMPLIFY_TRAJECTEN = 5  # Tolerantie primaire trajecten
 SIMPLIFY_KERINGEN = 10  # Tolerantie niet-primaire keringen (12k lijnen)
 
 # ---------------------------------------------------------------- kaartlagen
-# Per laag: label, bestand, kolom met het item-ID en kolom met de weergavenaam
+# Per laag het label in het dashboard (stap 06), in deze volgorde in het paneel
 LAGEN = {
-    "breslocaties": {"label": "Breslocaties", "bestand": BRESLOCATIES_BESTAND, "id": "locatie_id", "naam": "naam"},
-    "trajecten": {"label": "Primaire dijktrajecten", "bestand": TRAJECTEN_BESTAND, "id": "traject_id", "naam": "traject_id"},
-    "keringen": {"label": "Niet-primaire keringen", "bestand": KERINGEN_BESTAND, "id": "kering_id", "naam": "naam"},
+    "breslocaties": {"label": "Breslocaties"},
+    "trajectdelen": {"label": "Primaire trajectdelen"},
+    "trajecten": {"label": "Primaire dijktrajecten"},
+    "keringen": {"label": "Niet-primaire keringen"},
 }
 
-# ---------------------------------------------------------------- achtergrondkaarten (PDOK BRT)
-ACHTERGRONDEN = {
-    "Grijs": "grijs",  # Rustige grijze kaart
-    "Standaard": "standaard",  # Standaard BRT-kaart
-    "Pastel": "pastel",  # Pastelkleuren
+# ---------------------------------------------------------------- achtergrondkaarten
+PDOK_URL = "https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/{laag}/EPSG:3857/{{z}}/{{x}}/{{y}}.png"  # WMTS-sjabloon PDOK
+ACHTERGRONDEN = {  # Naam -> adres van de kaarttegels en bronvermelding; de eerste is de standaard
+    # PDOK BRT-achtergrondkaart (zoals in LIWO; alleen Nederland)
+    "PDOK grijs": {"url": PDOK_URL.format(laag="grijs"), "bron": "Kaartgegevens &copy; Kadaster / PDOK"},
+    "PDOK standaard": {"url": PDOK_URL.format(laag="standaard"), "bron": "Kaartgegevens &copy; Kadaster / PDOK"},
+    "PDOK pastel": {"url": PDOK_URL.format(laag="pastel"), "bron": "Kaartgegevens &copy; Kadaster / PDOK"},
+    # Esri-kaarten met ook het buitenland (werken zonder API-sleutel, ook als los bestand geopend)
+    "Licht grijs (Europa, Esri)": {"url": "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+                                   "bron": "Esri, HERE, Garmin, &copy; OpenStreetMap-bijdragers"},
+    "Topografisch (Europa, Esri)": {"url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+                                    "bron": "Esri, HERE, Garmin, &copy; OpenStreetMap-bijdragers"},
 }
-PDOK_URL = "https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/{laag}/EPSG:3857/{{z}}/{{x}}/{{y}}.png"  # WMTS-sjabloon
 KAART_CENTRUM = (52.15, 5.3)  # Midden van Nederland
 KAART_ZOOM = 8  # Startzoom
 
 # ---------------------------------------------------------------- scoreklassen (rood = laag, groen = hoog)
 # Ondergrens telt mee in de klasse; bij de laatste klasse telt ook de bovengrens mee
-SCORE_KLASSEN_STERREN = [
-    {"van": 0, "tot": 1, "label": "0 tot 1 ster", "kleur": "#D7191C"},  # Rood
-    {"van": 1, "tot": 2, "label": "1 tot 2 sterren", "kleur": "#FDAE61"},  # Oranje
-    {"van": 2, "tot": 3, "label": "2 tot 3 sterren", "kleur": "#FFE066"},  # Geel
-    {"van": 3, "tot": 4, "label": "3 tot 4 sterren", "kleur": "#A6D96A"},  # Lichtgroen
-    {"van": 4, "tot": 5, "label": "4 tot 5 sterren", "kleur": "#1A9641"},  # Groen
+SCORE_KLASSEN_STERREN = [  # Warm palet van rood via oranje en goudgeel naar groen (past bij de gele sterren, geen blauw)
+    {"van": 0, "tot": 1, "label": "Laagste score", "kleur": "#C8452C"},  # Warm rood
+    {"van": 1, "tot": 2, "label": "Onder gemiddeld", "kleur": "#E8823A"},  # Oranje
+    {"van": 2, "tot": 3, "label": "Gemiddeld", "kleur": "#EFC14A"},  # Goudgeel
+    {"van": 3, "tot": 4, "label": "Boven gemiddeld", "kleur": "#9DB84A"},  # Olijfgroen
+    {"van": 4, "tot": 5, "label": "Hoogste score", "kleur": "#4E8A3E"},  # Groen
 ]
 # Bij 3 klassen wordt een gemiddelde afgerond: onder 1,5 = matig, vanaf 2,5 = goed
 SCORE_KLASSEN_3 = [
@@ -160,7 +170,7 @@ INDICATOR_INFO_CONCEPT = False  # Toon "concept" bij de uitleg zolang de teksten
 
 # Uitleg bij 3 klassen. Getal = klasse: 3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend
 INDICATOR_INFO_3 = {
-    "ki_metadata": {
+    "KI_metadata": {
         "wat": ("Welk deel van de verplichte metadatavelden in LIWO is ingevuld. "
                 "Opvulwaarden (alleen een spatie, '-', -999 of -9999) tellen als leeg."),
         "schaal": [
@@ -169,7 +179,7 @@ INDICATOR_INFO_3 = {
             ("1", "Minder dan 55%"),
         ],
     },
-    "ki_leeftijd": {
+    "KI_leeftijd": {
         "wat": "De leeftijd van het scenario: het aantal jaren sinds de scenariodatum.",
         "schaal": [
             ("3", "Maximaal 10 jaar oud"),
@@ -178,7 +188,7 @@ INDICATOR_INFO_3 = {
             ("0", "Leeftijd onbekend"),
         ],
     },
-    "ki_resolutie": {
+    "KI_resolutie": {
         "wat": ("De rekenresolutie van het model (grootte van een rekencel), uit de LIWO-metadata. "
                 "Let op: deze waarde klopt niet altijd met het gepubliceerde raster."),
         "schaal": [
@@ -188,7 +198,7 @@ INDICATOR_INFO_3 = {
             ("0", "Resolutie onbekend"),
         ],
     },
-    "ki_frequentie": {
+    "KI_frequentie": {
         "wat": ("Spreiding van de herhalingstijden op deze breslocatie: de hoogste herhalingstijd gedeeld door "
                 "de laagste (bijv. 10.000 en 100 jaar = factor 100). Meer spreiding is beter. "
                 "Alle scenario's op dezelfde breslocatie krijgen dezelfde beoordeling."),
@@ -199,72 +209,104 @@ INDICATOR_INFO_3 = {
             ("0", "Onbekend: maar één herhalingstijd op deze breslocatie"),
         ],
     },
-    "ki_bodemhoogte": {
-        "wat": "De kwaliteit van het bodemhoogtemodel (score uit Bodemhoogte.xlsx, omgezet naar 3 klassen).",
+    "KI_software": {
+        "wat": "De berekeningsmethode van het scenario (kolom Berekeningsmethode in de LIWO-metadata).",
         "schaal": [
-            ("3", "Score 4 of 5 (o.a. AHN2, AHN3)"),
-            ("2", "Score 3"),
-            ("1", "Score 1 of 2 (o.a. AHN1)"),
-            ("0", "Model onbekend of niet vastgelegd"),
+            ("3", "2d model"),
+            ("2", "Bakjesmodel, integraal model of koppelingsmodel"),
+            ("1", "Waterstand gelijk aan waterstand systeem"),
+            ("0", "Methode onbekend"),
         ],
     },
-    "ki_software": {
-        "wat": "De kwaliteit van de modelleersoftware (score uit Software.xlsx, omgezet naar 3 klassen).",
-        "schaal": [
-            ("0", "Nog niet beoordeeld: Software.xlsx bevat alleen nullen"),
-        ],
+    "KI_onderscheidend": {
+        "wat": ("Hoe onderscheidend het scenario is ten opzichte van het meest gelijkende scenario in de buurt "
+                "(zelfde type en herhalingstijd): de overlap van het overstroomde gebied en het verschil in schade "
+                "en slachtoffers. Een hoge overlap of een groot verschil is slecht; de slechtste van de twee telt. "
+                "Grenzen zijn een eerste voorstel."),
+        "schaal": [("0", "Onbekend: geen vergelijkbaar scenario of geen overstromingskaart")],
+    },
+    "KI_water": {
+        "wat": ("Het aantal cellen van 25 x 25 m dat in het scenario overstroomt maar volgens de Top10NL "
+                "al water is (meer, plas, zee of waterloop van 50 m of breder). Meer dan een paar cellen is onvoldoende. . "
+                ),
+        "schaal": [("0", "Onbekend: geen overstromingskaart")],
     },
 }
 
 # Uitleg bij sterren (grenzen uit Grenzen_5.csv)
+# Uitleg bij sterren en checks (grenzen in GRENZEN_STERREN en CHECK_..., verderop in dit bestand)
 INDICATOR_INFO_STERREN = {
-    "ki_metadata": {
-        "wat": ("Welk deel van de verplichte metadatavelden in LIWO is ingevuld. "
-                "Opvulwaarden (alleen een spatie, '-', -999 of -9999) tellen als leeg."),
+    "KI_metadata": {
+        "wat": ("Welk deel van de verplichte metadatavelden in LIWO is ingevuld. Opvulwaarden (alleen een spatie, '-', "
+                "-999 of -9999) tellen als leeg. Grenzen: 20%-groepen van alle scenario's (GRENZEN_STERREN)."),
         "schaal": [
-            ("5", "Meer dan 85% van de verplichte velden ingevuld"),
-            ("4", "70 tot en met 85%"),
-            ("3", "55 tot 70%"),
-            ("2", "40 tot 55%"),
-            ("1", "Minder dan 40%"),
+            ("5", "73,68% of meer ingevuld"),
+            ("4", "71,05 tot 73,68%"),
+            ("3", "68,42 tot 71,05%"),
+            ("2", "57,89 tot 68,42%"),
+            ("1", "Minder dan 57,89%"),
         ],
     },
-    "ki_leeftijd": {
-        "wat": "De leeftijd van het scenario: het aantal jaren sinds de scenariodatum.",
+    "KI_leeftijd": {
+        "wat": ("De leeftijd van het scenario: het aantal jaren sinds de scenariodatum. "
+                "Grenzen: 20%-groepen van alle scenario's (veel scenario's zijn recent)."),
         "schaal": [
-            ("5", "Maximaal 5 jaar oud"),
-            ("4", "6 tot en met 10 jaar"),
-            ("3", "11 tot en met 15 jaar"),
-            ("2", "16 tot en met 20 jaar"),
-            ("1", "Ouder dan 20 jaar"),
+            ("5", "Hoogstens 1 jaar oud"),
+            ("3", "2 jaar"),
+            ("2", "3 tot en met 4 jaar"),
+            ("1", "Ouder dan 4 jaar"),
             ("0", "Leeftijd onbekend"),
         ],
     },
-    "ki_resolutie": {
-        "wat": ("De rekenresolutie van het model, uit de LIWO-metadata. Primaire scenario's (type B) "
-                "hebben andere grenzen dan de rest."),
+    "KI_resolutie": {
+        "wat": ("De rekenresolutie van het model (grootte van een rekencel), uit de LIWO-metadata. "
+                "Let op: deze waarde klopt niet altijd met het gepubliceerde raster. Grenzen: 20%-groepen."),
         "schaal": [
-            ("5", "Type B: 25 m of fijner / overige: 5 m of fijner"),
-            ("4", "Type B: tot en met 50 m / overige: tot en met 10 m"),
-            ("3", "Type B: tot en met 100 m / overige: tot en met 25 m"),
-            ("2", "Type B: grover dan 100 m / overige: tot en met 50 m"),
-            ("1", "Overige: grover dan 50 m"),
+            ("5", "2 meter of fijner"),
+            ("4", "Fijner dan of gelijk aan 5 meter"),
+            ("2", "Tot en met 40 meter"),
+            ("1", "Grover dan 40 meter"),
             ("0", "Resolutie onbekend"),
         ],
     },
-    "ki_bodemhoogte": {
-        "wat": "De kwaliteit van het bodemhoogtemodel (score uit Bodemhoogte.xlsx).",
+    "KI_software": {
+        "wat": "De berekeningsmethode van het scenario (kolom Berekeningsmethode in de LIWO-metadata).",
         "schaal": [
-            ("5", "AHN3"),
-            ("4", "AHN2"),
-            ("2", "AHN1"),
-            ("0", "Model onbekend of niet vastgelegd"),
+            ("5", "2d model"),
+            ("4", "Integraal model"),
+            ("3", "Koppelingsmodel"),
+            ("2", "Bakjesmodel"),
+            ("1", "Waterstand gelijk aan waterstand systeem"),
+            ("0", "Methode onbekend"),
         ],
     },
-    "ki_software": {
-        "wat": "De kwaliteit van de gebruikte modelleersoftware (score uit Software.xlsx).",
+    "KI_onderscheidend": {
+        "wat": ("Check: is het scenario voldoende onderscheidend ten opzichte van het meest gelijkende scenario in de buurt "
+                "(zelfde type en herhalingstijd)? Altijd goed als de overlap van het overstroomde gebied minder dan 90% is; "
+                "bij meer overlap alleen goed als schade én slachtoffers meer dan 50% verschillen. In het gemiddelde telt goed als 5 en niet goed als 1 ster."),
+        "schaal": [],
+    },
+    "KI_water": {
+        "wat": ("Check: is het buitenwater goed afgeknipt? Goed als hoogstens 5 cellen van 25 x 25 m van het overstroomde gebied "
+                "volgens de Top10NL water zijn (buiten een strook langs de oever ter breedte van de modelresolutie). "
+                "Geldt niet voor buitendijkse scenario's (type A). In het gemiddelde telt goed als 5 en niet goed als 1 ster."),
+        "schaal": [],
+    },
+    "KI_bressen": {
+        "wat": ("Check: ligt er precies één breslocatie op dit trajectdeel (of traject)? Meerdere breslocaties is niet goed; "
+                "zonder breslocatie is er geen beoordeling. In het gemiddelde telt goed als 5 en niet goed als 1 ster."),
+        "schaal": [],
+    },
+    "KI_frequentie": {
+        "wat": ("Spreiding van de herhalingstijden op deze breslocatie: de hoogste herhalingstijd gedeeld door de laagste "
+                "(bijv. 10.000 en 100 jaar = factor 100). Meer spreiding is beter. Alle scenario's op dezelfde breslocatie "
+                "krijgen dezelfde beoordeling. Grenzen: 20%-groepen van de breslocaties."),
         "schaal": [
-            ("0", "Nog niet beoordeeld: Software.xlsx bevat alleen nullen"),
+            ("5", "Factor 300 of meer"),
+            ("4", "Factor 100 tot 300"),
+            ("2", "Factor 10 tot 100"),
+            ("1", "Factor kleiner dan 10"),
+            ("0", "Onbekend: maar één herhalingstijd op deze breslocatie"),
         ],
     },
 }
@@ -281,17 +323,18 @@ OVERSTROMINGSTYPEN = {
 }
 KOPPEL_AFSTAND_M = 500  # Een breslocatie telt mee voor de dichtstbijzijnde lijn binnen deze afstand (m)
 # Welke typen scenario's tellen mee bij de gemiddelden van een kaartlaag met lijnen
-KOPPEL_TYPEN = {"trajecten": ["B"], "keringen": ["C", "D"]}
+KOPPEL_TYPEN = {"primair": ["B"], "niet-primair": ["C"]}
 
 # ---------------------------------------------------------------- stap 00a: metadata voorbewerken
-CSV_METADATA = DATA_MAP / "complete_scenariolist.csv"  # Invoer van stap 00a (LIWO-metadata)
+METADATA_BRON = DATA_MAP / "metadata_LIWO_0212.xlsx"  # Invoer van stap 00a (LIWO-metadata, versie 2 december)
 # Per overstromingstype het begin van de CID (coverage-ID) van de WCS; CID = begin + scenarionummer
 CID_BEGIN_PER_TYPE = {
     "A": "LIWO_Buitendijks__scenario_",  # Buitendijks
     "B": "LIWO_Primair__scenario_",  # Primaire keringen
     "C": "LIWO_Regionaal__scenario_",  # Regionale keringen
     "D": "LIWO_RegionaalSysteem__scenario_",  # Regionaal systeem
-    "BRS": "LIWO_BovenRegionaleStresstest__scenario_",  # Bovenregionale stresstest
+    "BRS": "LIWO_BovenRegionaleStresstest__scenario_",  # Bovenregionale stresstest (zo genoemd in complete_scenariolist.csv)
+    "G": "LIWO_BovenRegionaleStresstest__scenario_",  # Bovenregionale stresstest (zo genoemd in metadata_LIWO_0212.xlsx)
 }
 METADATA_00A = DATA_MAP / "00a_metadata_LIWO.parquet"  # Uitvoer van stap 00a
 
@@ -305,7 +348,7 @@ GRID_KOLOMMEN = 12800  # Aantal kolommen van het grid
 MIN_NAT_PCT = 50  # Een cel telt alleen mee als meer dan dit % van de cel nat is
 VERKLEIN_ALS_FIJNER_DAN = 25  # Rasters met een echte resolutie fijner dan dit (m) worden door de WCS verkleind naar 25 m (sneller, maar minder nauwkeurig)
 DIEPTE_MAP = DATA_MAP / "00b_diepte"  # Uitvoer van stap 00b: één parquet per scenario
-AANTAL_PARALLEL = 4  # Aantal downloads dat tegelijk loopt (te hoog kan de server of je geheugen overbelasten)
+AANTAL_PARALLEL = 8  # Aantal downloads dat tegelijk loopt (te hoog kan de server of je geheugen overbelasten)
 
 # ---------------------------------------------------------------- stap 00c: download water van PDOK
 PDOK_WATER_URL = "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/collections/waterdeel_vlak/items"  # Waterpolygonen BRT Top10NL
@@ -325,7 +368,7 @@ WFS_BRESLOCATIES = {  # WFS-laagnaam -> overstromingstype (zelfde letters als in
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_primair": "B",  # Primaire keringen
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_regionaal": "C",  # Regionale keringen
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_regionaalwatersysteem": "D",  # Regionaal systeem
-    "LIWO_Basis:gebiedsindeling_doorbraaklocaties_bovenregiostress": "BRS",  # Bovenregionale stresstest
+    "LIWO_Basis:gebiedsindeling_doorbraaklocaties_bovenregiostress": "G",  # Bovenregionale stresstest (G, zoals in metadata_LIWO_0212.xlsx)
 }
 
 # ---------------------------------------------------------------- kolomnamen in de metadata (complete_scenariolist.csv)
@@ -352,7 +395,9 @@ KOL_VERSCHIL_SLACHTOFFERS = "Verschil_slachtoffers_pct"  # Verschil in slachtoff
 # ---------------------------------------------------------------- stap 01b: overlap met water
 WATER_MIN_PCT = 100  # Een watercel telt alleen als minstens dit % van de cel water is (100 = de hele cel)
 NAT_MIN_PCT = 100  # Een scenariocel telt alleen als minstens dit % van de cel overstroomd is (100 = de hele cel)
-KOL_WATER_OVERLAP = "Water_overlap_pct"  # Welk % van de natte cellen van het scenario is water
+KOL_WATER_CELLEN = "Water_overlap_cellen"  # Aantal 25 m-cellen van het scenario die helemaal overstroomd én helemaal water zijn
+KOL_WATER_CELLEN_BUITEN_STROOK = "Water_overlap_cellen_buiten_oeverstrook"  # Zelfde telling, zonder de strook langs de oever
+WATER_STROOK_MAX_CELLEN = 4  # Oeverstrook = modelresolutie (minstens 1, hoogstens 4 cellen van 25 m)
 
 # ---------------------------------------------------------------- stap 01c: kwaliteit per scenario
 METADATA_KWALITEIT = DATA_MAP / "01c_metadata_LIWO.parquet"  # Uitvoer van stap 01c (metadata + KI's)
@@ -361,6 +406,24 @@ KOL_METHODE = "Berekeningsmethode"  # Bijv. 2d model, bakjesmodel
 KOL_LEEFTIJD = "Leeftijd"  # Leeftijd van het scenario in jaren (gemaakt in stap 01c)
 KOL_KI_LEEFTIJD = "KI_leeftijd"  # Kwaliteit van de leeftijd: 3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend
 KOL_KI_SOFTWARE = "KI_software"  # Kwaliteit van de berekeningsmethode, zelfde klassen
+KOL_METADATA_PCT = "Metadata_verplicht_pct"  # Percentage ingevulde verplichte metadatavelden
+KOL_KI_METADATA = "KI_metadata"  # Kwaliteit van de metadata: 1 tot 5 sterren, 0 = onbekend
+KOL_KI_RESOLUTIE = "KI_resolutie"  # Kwaliteit van de modelresolutie: 1 tot 5 sterren, 0 = onbekend
+KOL_KI_ONDERSCHEIDEND = "KI_onderscheidend"  # Check voldoende onderscheidend: 5 = ✓, 1 = ✗, 0 = onbekend
+KOL_KI_WATER = "KI_water"  # Check buitenwater afgeknipt: 5 = ✓, 1 = ✗, 0 = onbekend
+# Grenzen voor 1 tot 5 sterren: 20/40/60/80%-punten van de data (opnieuw te berekenen met scripts/bepaal_grenzen_sterren.py)
+# Gelijke waarden krijgen altijd dezelfde ster; daardoor komt een ster soms niet voor.
+GRENZEN_STERREN = {
+    "Leeftijd": {"grens1": 1, "grens2": 1, "grens3": 2, "grens4": 4},  # jaar, lager is beter
+    "Resolutie": {"grens1": 2.0, "grens2": 5.0, "grens3": 5.0, "grens4": 40.0},  # m, lager is beter
+    "Metadata": {"grens1": 57.89, "grens2": 68.42, "grens3": 71.05, "grens4": 73.68},  # % ingevuld, hoger is beter
+    "Frequentie": {"grens1": 10, "grens2": 100, "grens3": 100, "grens4": 300},  # spreiding herhalingstijd, hoger is beter
+}
+# Grenzen voor de checks (✓ als de waarde binnen de grens blijft)
+CHECK_WATER_MAX_CELLEN = 5  # Buitenwater afgeknipt: hoogstens zoveel overstroomde cellen zijn water (buiten de oeverstrook)
+CHECK_OVERLAP_MAX_PCT = 90  # Voldoende onderscheidend: altijd goed als de overlap met de buur minder dan zoveel % is
+CHECK_VERSCHIL_MIN_PCT = 50  # ... bij meer overlap alleen goed als schade én slachtoffers meer dan zoveel % verschillen
+KI_WATER_NIET_VOOR_TYPEN = ["A"]  # Buitendijkse scenario's liggen altijd aan het water: check water telt niet
 
 # ---------------------------------------------------------------- stap 02a: scenario's koppelen aan breslocaties
 BRESLOCATIES_PARQUET = OVERIG_MAP / "breslocaties.parquet"  # Breslocaties van LIWO (uit stap 00d)
@@ -375,4 +438,34 @@ KOL_BRES_KOPPELING = "Bres_koppeling"  # Hoe is gekoppeld: "coördinaten" of "na
 KWALITEIT_BRES_GPKG = DATA_MAP / "02b_kwaliteit_bres.gpkg"  # Uitvoer van stap 02b: breslocaties met hun kwaliteit
 KOL_N_SCENARIOS = "n_scenarios"  # Aantal scenario's op de breslocatie
 KOL_FACTOR = "Factor_herhalingstijd"  # Hoogste herhalingstijd gedeeld door de laagste op de breslocatie
-KOL_KI_FREQUENTIE = "KI_frequentie"  # Kwaliteit van de spreiding van de herhalingstijd: 3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend
+KOL_KI_FREQUENTIE = "KI_frequentie"  # Spreiding van de herhalingstijd: 1 tot 5 sterren, 0 = onbekend
+
+# ---------------------------------------------------------------- stap 03a/03b: breslocaties koppelen aan lijnen
+TRAJECTEN_PARQUET = OVERIG_MAP / "trajecten_primair.parquet"  # Primaire trajectdelen (uit stap 00d)
+KOPPELING_TRAJECTDEEL = DATA_MAP / "03a_koppeling_bres_trajectdeel.parquet"  # Uitvoer van stap 03a: breslocatie -> trajectdeel
+KERINGEN_PARQUET = OVERIG_MAP / "keringen_niet_primair.parquet"  # Niet-primaire keringen (uit stap 00d)
+KOPPEL_AFSTAND_KERING_M = 500  # Een regionale breslocatie hoort bij de dichtstbijzijnde kering binnen deze afstand (m)
+KOPPELING_KERING = DATA_MAP / "03b_koppeling_bres_kering.parquet"  # Uitvoer van stap 03b: breslocatie -> regionale kering
+# ---------------------------------------------------------------- stap 03c/03d: kwaliteit per trajectdeel en per kering
+KWALITEIT_TRAJECTDEEL_GPKG = DATA_MAP / "03c_kwaliteit_trajectdeel.gpkg"  # Uitvoer van stap 03c
+KWALITEIT_KERINGEN_GPKG = DATA_MAP / "03d_kwaliteit_keringen.gpkg"  # Uitvoer van stap 03d
+KOL_KI_BRESSEN = "KI_bressen"  # Check één breslocatie per trajectdeel: 5 = ✓, 1 = ✗ (meerdere), 0 = onbekend (geen)
+KOPPEL_AFSTAND_TRAJECT_M = 500  # Zoekafstand (m) voor een trajectdeel in dezelfde dijkring als de breslocatie
+KOPPEL_AFSTAND_ONBEKEND_M = 100  # Zoekafstand (m) als de dijkring van de breslocatie onbekend is (geen check mogelijk)
+KOL_GEBIEDSNAAM = "Gebiedsnaam"  # Bijv. "Dijkring 45 - Gelderse Vallei"
+KOL_TRAJECTDEEL_ID = "trajectdeel_id"  # ID van het trajectdeel (TRAJECT_DL in LIWO, bijv. 010014)
+KOL_N_BRESLOCATIES = "n_breslocaties"  # Aantal breslocaties op het trajectdeel
+KOL_BRES_IDS = "Bres_IDs"  # De breslocaties op het trajectdeel, bijv. "B_386, B_387"
+KOL_DIJKRING_CHECK = "Dijkring_check"  # Klopt de dijkring van de breslocatie met het traject: "gelijk" of "onbekend"
+
+# ---------------------------------------------------------------- stap 04: kwaliteit per traject
+KWALITEIT_TRAJECT_GPKG = DATA_MAP / "04_kwaliteit_traject.gpkg"  # Uitvoer van stap 04
+
+# ---------------------------------------------------------------- stap 06: dashboard
+DASHBOARD_HTML = BASIS_MAP / "output" / "LVO_dashboard_v2.html"  # Uitvoer van stap 06 (nieuwe naam: het oude dashboard blijft bestaan)
+# Lettertypes van LIWO (Rijksoverheid Sans) in assets/fonts; stap 06 zet ze in het HTML-bestand (familie, bestand, dikte, stijl)
+LETTERTYPES = [
+    ("RijksoverheidSansText", "ROsanswebtextregular.woff", 400, "normal"),
+    ("RijksoverheidSansText", "ROsanswebtextbold.woff", 700, "normal"),
+    ("RijksoverheidSansText", "ROsanswebtextitalic.woff", 400, "italic"),
+]

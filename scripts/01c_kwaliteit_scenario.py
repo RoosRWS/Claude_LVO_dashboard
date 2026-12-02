@@ -1,4 +1,4 @@
-"""Stap 01c: bepaal per scenario de kwaliteitsindicatoren (KI's) voor leeftijd en software."""
+"""Stap 01c: bepaal per scenario de kwaliteitsindicatoren (KI's): sterren (1-5) en checks (✓/✗)."""
 
 import sys  # Zoekpad aanpassen
 from datetime import date, datetime  # Datums
@@ -30,46 +30,145 @@ def bepaal_leeftijd(scenario_datum):
     return int((vandaag - datum).days / 365)  # Aantal dagen omrekenen naar hele jaren
 
 
-def geef_klasse(waarde, grenzen):
-    """Klasse op basis van twee grenzen: hoe lager de waarde, hoe beter (3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend)."""
-    if pd.isna(waarde):  # Geen waarde bekend
+def geef_sterren_5(waarde, bc):
+    """Sterren op basis van klassegrenzen (grens1..grens4): hoe lager de waarde, hoe meer sterren."""
+
+    sterren = None  # Startwaarde
+
+    try:  # Ontbrekende waarden geven een fout -> 0 sterren
+        if waarde > bc.grens4:  # Boven de hoogste grens
+            sterren = 1  # 1 ster
+        elif waarde > bc.grens3:  # Tussen grens3 en grens4
+            sterren = 2  # 2 sterren
+        elif waarde > bc.grens2:  # Tussen grens2 en grens3
+            sterren = 3  # 3 sterren
+        elif waarde > bc.grens1:  # Tussen grens1 en grens2
+            sterren = 4  # 4 sterren
+        elif waarde <= bc.grens1:  # Op of onder de laagste grens
+            sterren = 5  # 5 sterren
+        else:  # Niet vergelijkbaar (bijv. NaN)
+            sterren = 0  # Onbekend
+
+    except:  # Bijv. None kan niet vergeleken worden
+        sterren = 0  # Onbekend
+
+    return sterren  # Resultaat
+
+
+def geef_sterren_5_hoog(waarde, bc):
+    """Zelfde als geef_sterren_5, maar hoe HOGER de waarde, hoe meer sterren (bijv. metadata, spreiding herhalingstijd)."""
+
+    sterren = None  # Startwaarde
+
+    try:  # Ontbrekende waarden geven een fout -> 0 sterren
+        if waarde < bc.grens1:  # Onder de laagste grens
+            sterren = 1  # 1 ster
+        elif waarde < bc.grens2:  # Tussen grens1 en grens2
+            sterren = 2  # 2 sterren
+        elif waarde < bc.grens3:  # Tussen grens2 en grens3
+            sterren = 3  # 3 sterren
+        elif waarde < bc.grens4:  # Tussen grens3 en grens4
+            sterren = 4  # 4 sterren
+        elif waarde >= bc.grens4:  # Op of boven de hoogste grens
+            sterren = 5  # 5 sterren
+        else:  # Niet vergelijkbaar (bijv. NaN)
+            sterren = 0  # Onbekend
+
+    except:  # Bijv. None kan niet vergeleken worden
+        sterren = 0  # Onbekend
+
+    return sterren  # Resultaat
+
+
+def geef_sterren_berekeningsmethode(waarde):
+    """Sterren voor de berekeningsmethode (0 als onbekend). Er is vanuit gegaan dat nieuwe modellen ook nieuwe software gebruiken."""
+
+    sterren = 0  # Standaard onbekend
+
+    if pd.isna(waarde):  # Geen methode ingevuld
+        sterren = 0
+    elif waarde == "2d model":
+        sterren = 5
+    elif waarde == "integraal model":
+        sterren = 4
+    elif waarde == "koppelingsmodel":
+        sterren = 3
+    elif waarde == "bakjesmodel":
+        sterren = 2
+    elif waarde == "waterstand gelijk aan waterstand systeem":
+        sterren = 1
+    else:
+        sterren = 0  # Onbekend
+
+    return sterren
+
+
+def geef_check(goed):
+    """Check: ✓ (goed) telt als CHECK_GOED sterren, ✗ (niet goed) als CHECK_FOUT; onbekend = 0."""
+    if pd.isna(goed):  # Niet te beoordelen
         return 0
-    if waarde > grenzen.grens2:  # Boven de hoogste grens
-        return 1
-    if waarde > grenzen.grens1:  # Tussen de twee grenzen
-        return 2
-    return 3  # Op of onder de laagste grens
+    return cfg.CHECK_GOED if goed else cfg.CHECK_FOUT
 
 
-def geef_klasse_berekeningsmethode(methode):
-    """Klasse voor de berekeningsmethode (3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend)."""
-    if methode == "2d model":
-        return 3
-    if methode in ("bakjesmodel", "integraal model", "koppelingsmodel"):
-        return 2
-    if methode == "waterstand gelijk aan waterstand systeem":
-        return 1
-    return 0  # Onbekend
+def is_leeg(kolom):
+    """True waar een metadataveld leeg is: leeg, alleen spaties, een opvulteken (zoals '-') of een code als -999."""
+    tekst = kolom.astype(str).str.strip()  # Als tekst, zonder spaties eromheen
+    leeg = kolom.isna() | tekst.isin(cfg.METADATA_LEEG_TEKST)  # Echt leeg, alleen spaties of opvulteken
+    leeg |= pd.to_numeric(kolom, errors="coerce").isin(cfg.METADATA_LEEG_GETAL)  # Codes zoals -999 en -9999
+    return leeg
+
+
+def percentage_metadata(metadata):
+    """Percentage ingevulde verplichte metadatavelden per scenario (welke verplicht zijn staat in metadata_info.xlsx)."""
+    info = pd.read_excel(cfg.XLSX_METADATA_INFO)
+    verplicht = info.loc[info["Verplicht"] == 1, "Bestaande kolom"].dropna().unique().tolist()
+    # Verplichte velden die niet in de metadata staan, tellen als leeg (en worden gemeld)
+    ontbreekt = [kolom for kolom in verplicht if kolom not in metadata.columns]
+    if ontbreekt:
+        print(f"LET OP: verplichte velden die niet in de metadata staan (tellen als leeg): {ontbreekt}")
+    gevuld = sum(~is_leeg(metadata[kolom]) for kolom in verplicht if kolom in metadata.columns)
+    return gevuld / len(verplicht) * 100
 
 
 def main():
-    # Lees de metadata van stap 01a (met de overlap) en de klassegrenzen
+    # Lees de metadata van stap 01a (met de overlap en de overlap met water)
     metadata = pd.read_parquet(cfg.METADATA_01A)
-    grenzen = pd.read_csv(cfg.CSV_GRENZEN, sep=";", index_col=0)
+    grenzen = {naam: pd.Series(waarden) for naam, waarden in cfg.GRENZEN_STERREN.items()}  # Grenzen (grens1..grens4) uit config.py
 
-    # KI leeftijd: bepaal de leeftijd en deel in op de grenzen uit Grenzen_3.csv
+    # KI leeftijd: bepaal de leeftijd en geef sterren (hoe jonger, hoe beter)
     metadata[cfg.KOL_LEEFTIJD] = metadata[cfg.KOL_DATUM].apply(bepaal_leeftijd)
-    metadata[cfg.KOL_KI_LEEFTIJD] = metadata[cfg.KOL_LEEFTIJD].apply(geef_klasse, grenzen=grenzen.loc["Leeftijd"])
+    metadata[cfg.KOL_KI_LEEFTIJD] = metadata[cfg.KOL_LEEFTIJD].apply(geef_sterren_5, bc=grenzen["Leeftijd"])
 
-    # KI software: klasse op basis van de berekeningsmethode
-    metadata[cfg.KOL_KI_SOFTWARE] = metadata[cfg.KOL_METHODE].apply(geef_klasse_berekeningsmethode)
+    # KI software: sterren voor de berekeningsmethode
+    metadata[cfg.KOL_KI_SOFTWARE] = metadata[cfg.KOL_METHODE].apply(geef_sterren_berekeningsmethode)
+
+    # KI metadata: percentage ingevulde verplichte velden (hoe hoger, hoe beter)
+    metadata[cfg.KOL_METADATA_PCT] = percentage_metadata(metadata)
+    metadata[cfg.KOL_KI_METADATA] = metadata[cfg.KOL_METADATA_PCT].apply(geef_sterren_5_hoog, bc=grenzen["Metadata"])
+
+    # KI resolutie: Modelresolutie uit de metadata (hoe kleiner, hoe beter); 0 of minder is onbekend
+    resolutie = pd.to_numeric(metadata[cfg.KOL_RESOLUTIE], errors="coerce")
+    metadata[cfg.KOL_KI_RESOLUTIE] = resolutie.where(resolutie > 0).apply(geef_sterren_5, bc=grenzen["Resolutie"])
+
+    # Check voldoende onderscheidend: altijd goed als de overlap met de buur minder dan CHECK_OVERLAP_MAX_PCT is;
+    # bij een hogere overlap alleen goed als schade én slachtoffers meer dan CHECK_VERSCHIL_MIN_PCT verschillen
+    # (een onbekend verschil telt als niet genoeg verschil; overlap onbekend = check onbekend)
+    genoeg_verschil = ((metadata[cfg.KOL_VERSCHIL_SCHADE].abs() > cfg.CHECK_VERSCHIL_MIN_PCT)
+                       & (metadata[cfg.KOL_VERSCHIL_SLACHTOFFERS].abs() > cfg.CHECK_VERSCHIL_MIN_PCT))
+    goed_onderscheid = ((metadata[cfg.KOL_OVERLAP] < cfg.CHECK_OVERLAP_MAX_PCT) | genoeg_verschil).where(metadata[cfg.KOL_OVERLAP].notna())
+    metadata[cfg.KOL_KI_ONDERSCHEIDEND] = goed_onderscheid.apply(geef_check)
+
+    # Check buitenwater afgeknipt: hoogstens CHECK_WATER_MAX_CELLEN watercellen buiten de oeverstrook; niet voor type A (buitendijks)
+    water = metadata[cfg.KOL_WATER_CELLEN_BUITEN_STROOK]
+    goed_water = (water <= cfg.CHECK_WATER_MAX_CELLEN).where(water.notna())
+    metadata[cfg.KOL_KI_WATER] = goed_water.apply(geef_check).where(~metadata[cfg.KOL_TYPE].isin(cfg.KI_WATER_NIET_VOOR_TYPEN), 0)
 
     # Opslaan als parquet
     metadata.to_parquet(cfg.METADATA_KWALITEIT, index=False)
 
-    # Samenvatting: verdeling van de klassen
+    # Samenvatting: verdeling van de sterren en checks
     print(f"{len(metadata)} scenario's -> {cfg.METADATA_KWALITEIT}")
-    for kolom in [cfg.KOL_KI_LEEFTIJD, cfg.KOL_KI_SOFTWARE]:
+    for kolom in cfg.KI_SCENARIO:
         print(f"  {kolom}: {metadata[kolom].value_counts().sort_index().to_dict()}")
 
 

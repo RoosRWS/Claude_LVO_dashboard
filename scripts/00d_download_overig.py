@@ -60,7 +60,7 @@ def maak_trajecten():
     """Lees de primaire trajecten (2019-laag van LIWO) en geef de kolommen duidelijke namen, in RD."""
     t = gpd.read_file(cfg.KANSEN_PRIMAIR_2019)
     return gpd.GeoDataFrame({
-        "traject_id": t["TRAJECT_ID"], "omschrijving": t["DUIDING"],
+        "traject_id": t["TRAJECT_ID"], cfg.KOL_TRAJECTDEEL_ID: t["TRAJECT_DL"], "omschrijving": t["DUIDING"],
         "klasse": t["KLASSE"], "kans": t["KANS"],
     }, geometry=t.geometry, crs=cfg.CRS_RD)
 

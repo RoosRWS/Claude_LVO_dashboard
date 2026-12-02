@@ -12,7 +12,8 @@ import config as cfg  # Eigen configuratie
 
 def main():
     # Lees de metadata van alle scenario's
-    metadata = pd.read_csv(cfg.CSV_METADATA)
+    # (de tweede regel bevat omschrijvingen van de kolommen en wordt overgeslagen)
+    metadata = pd.read_excel(cfg.METADATA_BRON, skiprows=[1])
 
     # Voeg de CID toe: begin op basis van overstromingstype + scenarionummer
     metadata[cfg.KOL_CID] = metadata[cfg.KOL_TYPE].map(cfg.CID_BEGIN_PER_TYPE) + metadata[cfg.KOL_ID].astype(str)

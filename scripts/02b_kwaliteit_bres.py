@@ -21,15 +21,29 @@ def factor_herhalingstijd(frequenties):
     return factor if factor > 1 else np.nan  # Factor 1 betekent: geen spreiding te bepalen
 
 
-def geef_klasse_hoog(waarde, grenzen):
-    """Klasse op basis van twee grenzen: hoe hoger de waarde, hoe beter (3 = goed, 2 = gemiddeld, 1 = matig, 0 = onbekend)."""
-    if pd.isna(waarde):  # Geen waarde bekend
-        return 0
-    if waarde >= grenzen.grens1:  # Op of boven de hoogste grens
-        return 3
-    if waarde >= grenzen.grens2:  # Tussen de twee grenzen
-        return 2
-    return 1
+def geef_sterren_5_hoog(waarde, bc):
+    """Zelfde als geef_sterren_5 (stap 01c), maar hoe HOGER de waarde, hoe meer sterren (hier: spreiding herhalingstijd)."""
+
+    sterren = None  # Startwaarde
+
+    try:  # Ontbrekende waarden geven een fout -> 0 sterren
+        if waarde < bc.grens1:  # Onder de laagste grens
+            sterren = 1  # 1 ster
+        elif waarde < bc.grens2:  # Tussen grens1 en grens2
+            sterren = 2  # 2 sterren
+        elif waarde < bc.grens3:  # Tussen grens2 en grens3
+            sterren = 3  # 3 sterren
+        elif waarde < bc.grens4:  # Tussen grens3 en grens4
+            sterren = 4  # 4 sterren
+        elif waarde >= bc.grens4:  # Op of boven de hoogste grens
+            sterren = 5  # 5 sterren
+        else:  # Niet vergelijkbaar (bijv. NaN: maar één herhalingstijd)
+            sterren = 0  # Onbekend
+
+    except:  # Bijv. None kan niet vergeleken worden
+        sterren = 0  # Onbekend
+
+    return sterren  # Resultaat
 
 
 def vat_scenarios_samen(scenarios):
@@ -40,8 +54,8 @@ def vat_scenarios_samen(scenarios):
         cfg.KOL_FACTOR: groep[cfg.KOL_FREQUENTIE].apply(factor_herhalingstijd),
     })
 
-    # Per KI de laagste, gemiddelde en hoogste score; onbekend (0) telt niet mee
-    for kolom in [cfg.KOL_KI_LEEFTIJD, cfg.KOL_KI_SOFTWARE]:
+    # Per KI (lijst KI_SCENARIO in config.py) de laagste, gemiddelde en hoogste score; onbekend (0) telt niet mee
+    for kolom in cfg.KI_SCENARIO:
         bekend = scenarios[kolom].where(scenarios[kolom] > 0)
         per_bres = bekend.groupby(scenarios[cfg.KOL_BRES_ID]).agg(["min", "mean", "max"])
         for statistiek in ["min", "mean", "max"]:
@@ -57,10 +71,10 @@ def main():
     breslocaties = gpd.read_parquet(cfg.BRESLOCATIES_PARQUET)
     breslocaties[cfg.KOL_BRES_ID] = breslocaties[cfg.KOL_TYPE] + "_" + breslocaties["id"].astype(str)
 
-    # Samenvatting per breslocatie en KI voor de spreiding van de herhalingstijd (grenzen uit Grenzen_3.csv)
-    grenzen = pd.read_csv(cfg.CSV_GRENZEN, sep=";", index_col=0)
+    # Samenvatting per breslocatie en sterren voor de spreiding van de herhalingstijd (grenzen 'Frequentie' in config.py)
     samenvatting = vat_scenarios_samen(scenarios)
-    samenvatting[cfg.KOL_KI_FREQUENTIE] = samenvatting[cfg.KOL_FACTOR].apply(geef_klasse_hoog, grenzen=grenzen.loc["Frequentie"])
+    samenvatting[cfg.KOL_KI_FREQUENTIE] = samenvatting[cfg.KOL_FACTOR].apply(
+        geef_sterren_5_hoog, bc=pd.Series(cfg.GRENZEN_STERREN["Frequentie"]))
 
     # Alle breslocaties blijven staan, ook zonder scenario's (die krijgen 0 scenario's en onbekende KI's)
     resultaat = breslocaties[[cfg.KOL_BRES_ID, cfg.KOL_TYPE, "name", "geometry"]].merge(
