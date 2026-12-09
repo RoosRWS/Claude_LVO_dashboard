@@ -19,11 +19,23 @@ KANSEN_PRIMAIR_LIMBURG = DATA_MAP / "overstromingskansen_actueel_2025_faalkans_p
 KANSEN_NIET_PRIMAIR = DATA_MAP / "overstromingskansen_actueel_faalkans_niet_primair.gpkg"  # Regionale keringen (download via WFS)
 
 # Invoer van het kwaliteitsscript (scripts/00_kwaliteit_per_scenario.py)
-XLSX_METADATA_INFO = DATA_MAP / "metadata_info.xlsx"  # Welke metadatakolommen verplicht/optioneel zijn
-XLSX_BODEMHOOGTE = DATA_MAP / "Bodemhoogte.xlsx"  # Sterren per bodemhoogtemodel
-XLSX_SOFTWARE = DATA_MAP / "Software.xlsx"  # Sterren per modelleersoftware
-# Klassegrenzen per indicator: welk bestand hangt af van de soort beoordeling
-CSV_GRENZEN = DATA_MAP / ("Grenzen_3.csv" if BEOORDELING == "3_klassen" else "Grenzen_5.csv")
+# Verplichte metadatavelden voor de KI metadata (stap 01c): het % ingevulde velden bepaalt de sterren
+# (overgenomen uit metadata_info.xlsx)
+VERPLICHTE_VELDEN = [  # Altijd verplicht
+    "Scenario Identificatie", "Scenarionaam", "Type overstroming", "Variant beschrijving", "Scenariodatum",
+    "Projectnaam", "Eigenaar overstromingsinformatie", "Beschrijving scenario", "Berekeningsmethode",
+    "x-coordinaten doorbraaklocatie", "y-coordinaten doorbraaklocatie", "Naam buitenwater", "Naam doorbraaklocatie",
+    "Gebiedsnaam", "Rivierknoop", "Buitenwatertype", "Maximale buitenwaterstand",
+    "Waterstand randvoorwaarden(rvw) locatie", "Overschrijdingsfrequentie", "Bodemhoogte model", "Duur",
+    "Modelleersoftware", "Modelresolutie", "Regionale keringen of hoge lijnelementen standzeker",
+]
+# Bresvelden: alleen verplicht als het scenario met een 2d model is berekend (anders tellen ze niet mee)
+VERPLICHTE_VELDEN_BRES = [
+    "Materiaal kering", "Bresdiepte", "Duur bresgroei in verticale richting", "Initiele bresbreedte", "Methode bresgroei",
+    "Startmoment bresgroei", "Maximale bresbreedte", "Kritieke stroomsnelheid (Uc)", "bresgroeifactor 1 (f1)",
+    "bresgroeifactor 2 (f2)", "Initial Crest [m+NAP]", "Lowest crest", "Maximaal bresdebiet", "Maximale instroom",
+]
+METHODE_MET_BRES = "2d model"  # Bij deze berekeningsmethode horen de bresvelden erbij
 # Opvulwaarden in de LIWO-metadata die als "leeg" tellen bij de KI metadata (naast echt lege cellen)
 METADATA_LEEG_TEKST = ["", "-"]  # Tekst (na weghalen van spaties); alleen spaties telt dus ook als leeg
 METADATA_LEEG_GETAL = [-999, -9999]  # Codes voor "geen waarde"
@@ -120,6 +132,7 @@ LAGEN = {
     "trajectdelen": {"label": "Primaire trajectdelen"},
     "trajecten": {"label": "Primaire dijktrajecten"},
     "keringen": {"label": "Niet-primaire keringen"},
+    "waterschappen": {"label": "Waterschappen"},
 }
 
 # ---------------------------------------------------------------- achtergrondkaarten
@@ -238,23 +251,24 @@ INDICATOR_INFO_3 = {
 INDICATOR_INFO_STERREN = {
     "KI_metadata": {
         "wat": ("Welk deel van de verplichte metadatavelden in LIWO is ingevuld. Opvulwaarden (alleen een spatie, '-', "
-                "-999 of -9999) tellen als leeg. Grenzen: 20%-groepen van alle scenario's (GRENZEN_STERREN)."),
+                "-999 of -9999) tellen als leeg. De velden over de bres (bresgroei e.d.) tellen alleen mee bij een 2d model. "
+                "Grenzen: 20%-groepen van alle scenario's."),
         "schaal": [
-            ("5", "73,68% of meer ingevuld"),
-            ("4", "71,05 tot 73,68%"),
-            ("3", "68,42 tot 71,05%"),
-            ("2", "57,89 tot 68,42%"),
-            ("1", "Minder dan 57,89%"),
+            ("5", "79,17% of meer ingevuld"),
+            ("4", "73,68 tot 79,17%"),
+            ("3", "71,05 tot 73,68%"),
+            ("2", "68,42 tot 71,05%"),
+            ("1", "Minder dan 68,42%"),
         ],
     },
     "KI_leeftijd": {
-        "wat": ("De leeftijd van het scenario: het aantal jaren sinds de scenariodatum. "
-                "Grenzen: 20%-groepen van alle scenario's (veel scenario's zijn recent)."),
+        "wat": "De leeftijd van het scenario: het aantal jaren sinds de scenariodatum.",
         "schaal": [
-            ("5", "Hoogstens 1 jaar oud"),
-            ("3", "2 jaar"),
-            ("2", "3 tot en met 4 jaar"),
-            ("1", "Ouder dan 4 jaar"),
+            ("5", "Hoogstens 3 jaar oud"),
+            ("4", "4 jaar"),
+            ("3", "5 jaar"),
+            ("2", "6 tot en met 10 jaar"),
+            ("1", "Ouder dan 10 jaar"),
             ("0", "Leeftijd onbekend"),
         ],
     },
@@ -263,8 +277,8 @@ INDICATOR_INFO_STERREN = {
                 "Let op: deze waarde klopt niet altijd met het gepubliceerde raster. Grenzen: 20%-groepen."),
         "schaal": [
             ("5", "2 meter of fijner"),
-            ("4", "Fijner dan of gelijk aan 5 meter"),
-            ("2", "Tot en met 40 meter"),
+            ("4", "Grover dan 2, tot en met 5 meter"),
+            ("2", "Grover dan 5, tot en met 40 meter"),
             ("1", "Grover dan 40 meter"),
             ("0", "Resolutie onbekend"),
         ],
@@ -287,7 +301,7 @@ INDICATOR_INFO_STERREN = {
         "schaal": [],
     },
     "KI_water": {
-        "wat": ("Check: is het buitenwater goed afgeknipt? Goed als hoogstens 5 cellen van 25 x 25 m van het overstroomde gebied "
+        "wat": ("Check: is het buitenwater goed afgeknipt? Goed als hoogstens 100 cellen van 25 x 25 m van het overstroomde gebied "
                 "volgens de Top10NL water zijn (buiten een strook langs de oever ter breedte van de modelresolutie). "
                 "Geldt niet voor buitendijkse scenario's (type A). In het gemiddelde telt goed als 5 en niet goed als 1 ster."),
         "schaal": [],
@@ -352,7 +366,8 @@ AANTAL_PARALLEL = 8  # Aantal downloads dat tegelijk loopt (te hoog kan de serve
 
 # ---------------------------------------------------------------- stap 00c: download water van PDOK
 PDOK_WATER_URL = "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/collections/waterdeel_vlak/items"  # Waterpolygonen BRT Top10NL
-WATER_TYPEN = ("meer, plas", "zee")  # Deze watertypes gaan helemaal mee (PDOK kan hier niet op filteren, dat doen we zelf)
+WATER_TYPEN = ("meer, plas", "zee")  # Deze watertypes gaan mee (PDOK kan hier niet op filteren, dat doen we zelf)
+WATER_MEER_MIN_HA = 50  # Meren en plassen kleiner dan dit (ha) gaan er niet in: kleine meren maken voor de check buitenwater niet uit
 RIVIER_BREEDTES = ("50 - 125 meter", "> 125 meter")  # Van het type 'waterloop' gaan alleen de waterlopen van 50 m of breder mee
 WATER_BLOK = 5  # Water wordt eerst op blokjes van 5 m getekend, zodat we per 25 m-cel het % water kunnen tellen
 NL_GRENZEN = (-7000, 289000, 300000, 629000)  # Nederland in RD: xmin, ymin, xmax, ymax
@@ -370,6 +385,11 @@ WFS_BRESLOCATIES = {  # WFS-laagnaam -> overstromingstype (zelfde letters als in
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_regionaalwatersysteem": "D",  # Regionaal systeem
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_bovenregiostress": "G",  # Bovenregionale stresstest (G, zoals in metadata_LIWO_0212.xlsx)
 }
+WATERSCHAPPEN_LAAG = "LIWO_Basis:administratieve_grenzen_waterschappen"  # WFS-laag met de omlijning van de waterschappen
+# Map met de bestanden die het dashboard (stap 06) gebruikt; de scripts schrijven daar direct naartoe
+DASHBOARD_DATA_MAP = BASIS_MAP / "output" / "dashboard_data"
+WATERSCHAPPEN_PARQUET = DASHBOARD_DATA_MAP / "waterschappen.parquet"  # Waterschappen (vlakken, in RD); voor stap 05 en het dashboard
+KOL_WATERSCHAP = "waterschap"  # Naam van het waterschap (kolom in de LIWO-laag)
 
 # ---------------------------------------------------------------- kolomnamen in de metadata (complete_scenariolist.csv)
 # Alle scripts verwijzen hiernaar, zodat een naam maar op één plek aangepast hoeft te worden
@@ -411,23 +431,24 @@ KOL_KI_METADATA = "KI_metadata"  # Kwaliteit van de metadata: 1 tot 5 sterren, 0
 KOL_KI_RESOLUTIE = "KI_resolutie"  # Kwaliteit van de modelresolutie: 1 tot 5 sterren, 0 = onbekend
 KOL_KI_ONDERSCHEIDEND = "KI_onderscheidend"  # Check voldoende onderscheidend: 5 = ✓, 1 = ✗, 0 = onbekend
 KOL_KI_WATER = "KI_water"  # Check buitenwater afgeknipt: 5 = ✓, 1 = ✗, 0 = onbekend
-# Grenzen voor 1 tot 5 sterren: 20/40/60/80%-punten van de data (opnieuw te berekenen met scripts/bepaal_grenzen_sterren.py)
-# Gelijke waarden krijgen altijd dezelfde ster; daardoor komt een ster soms niet voor.
+KOL_TOTAALSCORE = "Totaalscore"  # Gemiddelde van de KI's van het scenario zelf (KI_SCENARIO, onbekend telt niet mee; zonder spreiding herhalingstijd)
+# Grenzen voor 1 tot 5 sterren (grens1..grens4): 20/40/60/80%-punten van de data (opnieuw te berekenen met scripts/bepaal_grenzen_sterren.py).
+# Gelijke waarden krijgen altijd dezelfde ster; daardoor komt een ster soms niet voor. Pas bij wijzigen ook de uitleg in INDICATOR_INFO_STERREN aan.
 GRENZEN_STERREN = {
-    "Leeftijd": {"grens1": 1, "grens2": 1, "grens3": 2, "grens4": 4},  # jaar, lager is beter
+    "Leeftijd": {"grens1": 3, "grens2": 4, "grens3": 5, "grens4": 10},  # jaar, lager is beter
     "Resolutie": {"grens1": 2.0, "grens2": 5.0, "grens3": 5.0, "grens4": 40.0},  # m, lager is beter
-    "Metadata": {"grens1": 57.89, "grens2": 68.42, "grens3": 71.05, "grens4": 73.68},  # % ingevuld, hoger is beter
+    "Metadata": {"grens1": 68.42, "grens2": 71.05, "grens3": 73.68, "grens4": 79.17},  # % ingevuld, hoger is beter
     "Frequentie": {"grens1": 10, "grens2": 100, "grens3": 100, "grens4": 300},  # spreiding herhalingstijd, hoger is beter
 }
 # Grenzen voor de checks (✓ als de waarde binnen de grens blijft)
-CHECK_WATER_MAX_CELLEN = 5  # Buitenwater afgeknipt: hoogstens zoveel overstroomde cellen zijn water (buiten de oeverstrook)
+CHECK_WATER_MAX_CELLEN = 100  # Buitenwater afgeknipt: hoogstens zoveel overstroomde cellen zijn water (buiten de oeverstrook)
 CHECK_OVERLAP_MAX_PCT = 90  # Voldoende onderscheidend: altijd goed als de overlap met de buur minder dan zoveel % is
 CHECK_VERSCHIL_MIN_PCT = 50  # ... bij meer overlap alleen goed als schade én slachtoffers meer dan zoveel % verschillen
 KI_WATER_NIET_VOOR_TYPEN = ["A"]  # Buitendijkse scenario's liggen altijd aan het water: check water telt niet
 
 # ---------------------------------------------------------------- stap 02a: scenario's koppelen aan breslocaties
 BRESLOCATIES_PARQUET = OVERIG_MAP / "breslocaties.parquet"  # Breslocaties van LIWO (uit stap 00d)
-METADATA_02A = DATA_MAP / "02a_metadata_LIWO.parquet"  # Uitvoer van stap 02a (metadata + breslocatie)
+METADATA_02A = DASHBOARD_DATA_MAP / "02a_metadata_LIWO.parquet"  # Uitvoer van stap 02a (metadata + breslocatie)
 KOPPEL_AFSTAND_BRES_M = 1  # Een scenario hoort bij een breslocatie als die binnen deze afstand (m) ligt
 KOL_NAAM_BRES = "Naam doorbraaklocatie"  # Naam van de doorbraaklocatie in de metadata
 KOL_BRES_ID = "Bres_ID"  # Unieke ID van de breslocatie: type + id van LIWO, bijv. B_386
@@ -435,7 +456,7 @@ KOL_BRES_AFSTAND = "Bres_afstand_m"  # Afstand tussen scenario en breslocatie in
 KOL_BRES_KOPPELING = "Bres_koppeling"  # Hoe is gekoppeld: "coördinaten" of "naam"
 
 # ---------------------------------------------------------------- stap 02b: kwaliteit per breslocatie
-KWALITEIT_BRES_GPKG = DATA_MAP / "02b_kwaliteit_bres.gpkg"  # Uitvoer van stap 02b: breslocaties met hun kwaliteit
+KWALITEIT_BRES = DASHBOARD_DATA_MAP / "02b_kwaliteit_bres.parquet"  # Uitvoer van stap 02b: breslocaties met hun kwaliteit
 KOL_N_SCENARIOS = "n_scenarios"  # Aantal scenario's op de breslocatie
 KOL_FACTOR = "Factor_herhalingstijd"  # Hoogste herhalingstijd gedeeld door de laagste op de breslocatie
 KOL_KI_FREQUENTIE = "KI_frequentie"  # Spreiding van de herhalingstijd: 1 tot 5 sterren, 0 = onbekend
@@ -447,8 +468,8 @@ KERINGEN_PARQUET = OVERIG_MAP / "keringen_niet_primair.parquet"  # Niet-primaire
 KOPPEL_AFSTAND_KERING_M = 500  # Een regionale breslocatie hoort bij de dichtstbijzijnde kering binnen deze afstand (m)
 KOPPELING_KERING = DATA_MAP / "03b_koppeling_bres_kering.parquet"  # Uitvoer van stap 03b: breslocatie -> regionale kering
 # ---------------------------------------------------------------- stap 03c/03d: kwaliteit per trajectdeel en per kering
-KWALITEIT_TRAJECTDEEL_GPKG = DATA_MAP / "03c_kwaliteit_trajectdeel.gpkg"  # Uitvoer van stap 03c
-KWALITEIT_KERINGEN_GPKG = DATA_MAP / "03d_kwaliteit_keringen.gpkg"  # Uitvoer van stap 03d
+KWALITEIT_TRAJECTDEEL = DASHBOARD_DATA_MAP / "03c_kwaliteit_trajectdeel.parquet"  # Uitvoer van stap 03c
+KWALITEIT_KERINGEN = DASHBOARD_DATA_MAP / "03d_kwaliteit_keringen.parquet"  # Uitvoer van stap 03d
 KOL_KI_BRESSEN = "KI_bressen"  # Check één breslocatie per trajectdeel: 5 = ✓, 1 = ✗ (meerdere), 0 = onbekend (geen)
 KOPPEL_AFSTAND_TRAJECT_M = 500  # Zoekafstand (m) voor een trajectdeel in dezelfde dijkring als de breslocatie
 KOPPEL_AFSTAND_ONBEKEND_M = 100  # Zoekafstand (m) als de dijkring van de breslocatie onbekend is (geen check mogelijk)
@@ -459,7 +480,12 @@ KOL_BRES_IDS = "Bres_IDs"  # De breslocaties op het trajectdeel, bijv. "B_386, B
 KOL_DIJKRING_CHECK = "Dijkring_check"  # Klopt de dijkring van de breslocatie met het traject: "gelijk" of "onbekend"
 
 # ---------------------------------------------------------------- stap 04: kwaliteit per traject
-KWALITEIT_TRAJECT_GPKG = DATA_MAP / "04_kwaliteit_traject.gpkg"  # Uitvoer van stap 04
+KWALITEIT_TRAJECT = DASHBOARD_DATA_MAP / "04_kwaliteit_traject.parquet"  # Uitvoer van stap 04
+
+# ---------------------------------------------------------------- stap 05: kwaliteit per waterschap
+KWALITEIT_WATERSCHAP_PARQUET = DASHBOARD_DATA_MAP / "05_kwaliteit_waterschap.parquet"  # Uitvoer van stap 05: per waterschap en type
+KWALITEIT_WATERSCHAP_EXCEL = CONTROLE_MAP / "05_kwaliteit_waterschap.xlsx"  # Zelfde inhoud, om in Excel te bekijken
+SIMPLIFY_WATERSCHAPPEN = 50  # Tolerantie (m) om de waterschapsvlakken eenvoudiger te maken voor het dashboard
 
 # ---------------------------------------------------------------- stap 06: dashboard
 DASHBOARD_HTML = BASIS_MAP / "output" / "LVO_dashboard_v2.html"  # Uitvoer van stap 06 (nieuwe naam: het oude dashboard blijft bestaan)

@@ -21,7 +21,7 @@ def koppel_bres_aan_kering(breslocaties, keringen):
 
 def main():
     # Lees de breslocaties (02b) en de niet-primaire keringen (00d); alleen regionale breslocaties (type C)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     breslocaties = breslocaties[breslocaties[cfg.KOL_TYPE].isin(cfg.KOPPEL_TYPEN["niet-primair"])]
     keringen = gpd.read_parquet(cfg.KERINGEN_PARQUET)
 

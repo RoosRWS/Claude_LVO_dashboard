@@ -41,7 +41,7 @@ def check_aantal_bressen(aantal):
 
 def main():
     # Lees de trajectdelen met hun kwaliteit (stap 03c)
-    trajectdelen = gpd.read_file(cfg.KWALITEIT_TRAJECTDEEL_GPKG)
+    trajectdelen = gpd.read_parquet(cfg.KWALITEIT_TRAJECTDEEL)
 
     # Trajectdelen samenvoegen tot één lijn per traject
     trajecten = trajectdelen[["traject_id", "geometry"]].dissolve(by="traject_id").reset_index()
@@ -56,8 +56,9 @@ def main():
     trajecten[f"{cfg.KOL_KI_BRESSEN}_mean"] = trajecten[cfg.KOL_KI_BRESSEN].replace(0, np.nan)
 
     # Opslaan als gpkg
-    trajecten.to_file(cfg.KWALITEIT_TRAJECT_GPKG, driver="GPKG")
-    print(f"{len(trajecten)} trajecten, waarvan {(trajecten[cfg.KOL_N_BRESLOCATIES] == 0).sum()} zonder breslocatie -> {cfg.KWALITEIT_TRAJECT_GPKG}")
+    cfg.KWALITEIT_TRAJECT.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
+    trajecten.to_parquet(cfg.KWALITEIT_TRAJECT, index=False)
+    print(f"{len(trajecten)} trajecten, waarvan {(trajecten[cfg.KOL_N_BRESLOCATIES] == 0).sum()} zonder breslocatie -> {cfg.KWALITEIT_TRAJECT}")
 
 
 if __name__ == "__main__":  # Alleen bij direct starten

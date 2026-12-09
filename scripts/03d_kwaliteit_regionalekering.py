@@ -21,7 +21,7 @@ def samenvatting_ki(waarden, groepen, naam):
 def main():
     # Lees de keringen (00d), de breslocaties (02b), de scenario's (02a) en de koppeling uit stap 03b
     keringen = gpd.read_parquet(cfg.KERINGEN_PARQUET)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     scenarios = pd.read_parquet(cfg.METADATA_02A).drop_duplicates(cfg.KOL_CID)
     koppeling = pd.read_parquet(cfg.KOPPELING_KERING)
 
@@ -46,10 +46,11 @@ def main():
     resultaat = keringen.merge(per_kering, left_on="kering_id", right_index=True, how="left")
     for kolom in [cfg.KOL_N_BRESLOCATIES, cfg.KOL_N_SCENARIOS]:
         resultaat[kolom] = resultaat[kolom].fillna(0).astype(int)
-    resultaat.to_file(cfg.KWALITEIT_KERINGEN_GPKG, driver="GPKG")
+    cfg.KWALITEIT_KERINGEN.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
+    resultaat.to_parquet(cfg.KWALITEIT_KERINGEN, index=False)
 
     # Samenvatting
-    print(f"{len(resultaat)} keringen, waarvan {(resultaat[cfg.KOL_N_BRESLOCATIES] > 0).sum()} met minstens één breslocatie -> {cfg.KWALITEIT_KERINGEN_GPKG}")
+    print(f"{len(resultaat)} keringen, waarvan {(resultaat[cfg.KOL_N_BRESLOCATIES] > 0).sum()} met minstens één breslocatie -> {cfg.KWALITEIT_KERINGEN}")
 
 
 if __name__ == "__main__":  # Alleen bij direct starten

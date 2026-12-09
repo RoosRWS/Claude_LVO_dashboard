@@ -42,7 +42,7 @@ def koppel_bres_aan_trajectdeel(breslocaties, trajectdelen):
 def main():
     # Lees de trajectdelen (00d), de breslocaties (02b) en de scenario's met hun breslocatie (02a)
     trajectdelen = gpd.read_parquet(cfg.TRAJECTEN_PARQUET)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     scenarios = pd.read_parquet(cfg.METADATA_02A).drop_duplicates(cfg.KOL_CID)
 
     # Alleen primaire breslocaties en scenario's (type B)

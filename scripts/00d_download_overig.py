@@ -1,4 +1,4 @@
-"""Stap 00d: download trajecten, keringen en breslocaties van LIWO en sla ze op (gpkg en parquet)."""
+"""Stap 00d: download trajecten, keringen, breslocaties en waterschappen van LIWO en sla ze op (gpkg en parquet)."""
 
 import io  # Download in het geheugen lezen
 import sys  # Zoekpad aanpassen
@@ -75,6 +75,12 @@ def maak_keringen():
     }, geometry=k.geometry, crs=k.crs)
 
 
+def download_waterschappen():
+    """Download de omlijning van de waterschappen van LIWO: alleen de naam en het vlak, in RD."""
+    waterschappen = download_laag(cfg.WATERSCHAPPEN_LAAG)
+    return waterschappen[[cfg.KOL_WATERSCHAP, "geometry"]]
+
+
 def main():
     # Stap 1: download alles van LIWO
     download_kansen()
@@ -92,6 +98,12 @@ def main():
 
     breslocaties.to_parquet(cfg.OVERIG_MAP / "breslocaties.parquet", index=False)
     print(f"breslocaties: {len(breslocaties)} punten")
+
+    # Stap 3: de omlijning van de waterschappen
+    waterschappen = download_waterschappen()
+    cfg.WATERSCHAPPEN_PARQUET.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
+    waterschappen.to_parquet(cfg.WATERSCHAPPEN_PARQUET, index=False)
+    print(f"waterschappen: {len(waterschappen)} gebieden")
 
 
 if __name__ == "__main__":  # Alleen bij direct starten

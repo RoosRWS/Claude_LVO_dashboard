@@ -119,15 +119,23 @@ def is_leeg(kolom):
 
 
 def percentage_metadata(metadata):
-    """Percentage ingevulde verplichte metadatavelden per scenario (welke verplicht zijn staat in metadata_info.xlsx)."""
-    info = pd.read_excel(cfg.XLSX_METADATA_INFO)
-    verplicht = info.loc[info["Verplicht"] == 1, "Bestaande kolom"].dropna().unique().tolist()
+    """Percentage ingevulde verplichte metadatavelden per scenario; de bresvelden tellen alleen mee bij een 2d model."""
+    # Welke scenario's zijn met een 2d model berekend? (lege methode = nee)
+    is_2d = (metadata[cfg.KOL_METHODE] == cfg.METHODE_MET_BRES).fillna(False)
+
     # Verplichte velden die niet in de metadata staan, tellen als leeg (en worden gemeld)
-    ontbreekt = [kolom for kolom in verplicht if kolom not in metadata.columns]
+    ontbreekt = [kolom for kolom in cfg.VERPLICHTE_VELDEN + cfg.VERPLICHTE_VELDEN_BRES if kolom not in metadata.columns]
     if ontbreekt:
         print(f"LET OP: verplichte velden die niet in de metadata staan (tellen als leeg): {ontbreekt}")
-    gevuld = sum(~is_leeg(metadata[kolom]) for kolom in verplicht if kolom in metadata.columns)
-    return gevuld / len(verplicht) * 100
+
+    # Aantal ingevulde velden: altijd de algemene, en bij een 2d model ook de bresvelden
+    algemeen = sum(~is_leeg(metadata[kolom]) for kolom in cfg.VERPLICHTE_VELDEN if kolom in metadata.columns)
+    bres = sum(~is_leeg(metadata[kolom]) for kolom in cfg.VERPLICHTE_VELDEN_BRES if kolom in metadata.columns)
+    gevuld = algemeen + bres.where(is_2d, 0)
+
+    # Aantal verplichte velden per scenario: alleen de algemene, of bij een 2d model ook de bresvelden
+    totaal = len(cfg.VERPLICHTE_VELDEN) + is_2d.astype(int) * len(cfg.VERPLICHTE_VELDEN_BRES)
+    return gevuld / totaal * 100
 
 
 def main():
@@ -163,6 +171,10 @@ def main():
     goed_water = (water <= cfg.CHECK_WATER_MAX_CELLEN).where(water.notna())
     metadata[cfg.KOL_KI_WATER] = goed_water.apply(geef_check).where(~metadata[cfg.KOL_TYPE].isin(cfg.KI_WATER_NIET_VOOR_TYPEN), 0)
 
+    # Totaalscore per scenario: gemiddelde van de KI's van het scenario zelf (sterren en checks); onbekend (0) telt niet mee
+    ki_scores = metadata[cfg.KI_SCENARIO]
+    metadata[cfg.KOL_TOTAALSCORE] = ki_scores.where(ki_scores > 0).mean(axis=1).round(2)
+
     # Opslaan als parquet
     metadata.to_parquet(cfg.METADATA_KWALITEIT, index=False)
 
@@ -170,6 +182,7 @@ def main():
     print(f"{len(metadata)} scenario's -> {cfg.METADATA_KWALITEIT}")
     for kolom in cfg.KI_SCENARIO:
         print(f"  {kolom}: {metadata[kolom].value_counts().sort_index().to_dict()}")
+    print(f"  {cfg.KOL_TOTAALSCORE}: {metadata[cfg.KOL_TOTAALSCORE].describe()[['count', 'mean', 'min', '25%', '50%', '75%', 'max']].round(2).to_dict()}")
 
 
 if __name__ == "__main__":  # Alleen bij direct starten

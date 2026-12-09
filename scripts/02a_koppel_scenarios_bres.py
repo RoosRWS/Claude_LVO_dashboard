@@ -66,6 +66,7 @@ def main():
     aantal_rijen = len(metadata)
     metadata = metadata.merge(koppeling, on=cfg.KOL_CID, how="left")
     assert len(metadata) == aantal_rijen, "het aantal rijen is veranderd door het samenvoegen"
+    cfg.METADATA_02A.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
     metadata.to_parquet(cfg.METADATA_02A, index=False)
 
     # Samenvatting

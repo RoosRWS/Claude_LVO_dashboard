@@ -29,7 +29,7 @@ def check_aantal_bressen(aantal):
 def main():
     # Lees de trajectdelen (00d), de breslocaties (02b), de scenario's (02a) en de koppeling uit stap 03a
     trajectdelen = gpd.read_parquet(cfg.TRAJECTEN_PARQUET)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     scenarios = pd.read_parquet(cfg.METADATA_02A).drop_duplicates(cfg.KOL_CID)
     koppeling = pd.read_parquet(cfg.KOPPELING_TRAJECTDEEL)
 
@@ -59,11 +59,12 @@ def main():
     resultaat[cfg.KOL_KI_BRESSEN] = resultaat[cfg.KOL_N_BRESLOCATIES].apply(check_aantal_bressen)
     # Ook als "gemiddelde"-kolom, zodat het dashboard deze check meeneemt in de totaalscore en kleur (onbekend = leeg)
     resultaat[f"{cfg.KOL_KI_BRESSEN}_mean"] = resultaat[cfg.KOL_KI_BRESSEN].replace(0, np.nan)
-    resultaat.to_file(cfg.KWALITEIT_TRAJECTDEEL_GPKG, driver="GPKG")
+    cfg.KWALITEIT_TRAJECTDEEL.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
+    resultaat.to_parquet(cfg.KWALITEIT_TRAJECTDEEL, index=False)
 
     # Samenvatting
     print(f"breslocaties per trajectdeel: {resultaat[cfg.KOL_N_BRESLOCATIES].value_counts().sort_index().to_dict()}")
-    print(f"{cfg.KOL_KI_BRESSEN} (5 = goed, 1 = niet goed, 0 = geen breslocatie): {resultaat[cfg.KOL_KI_BRESSEN].value_counts().sort_index().to_dict()} -> {cfg.KWALITEIT_TRAJECTDEEL_GPKG}")
+    print(f"{cfg.KOL_KI_BRESSEN} (5 = goed, 1 = niet goed, 0 = geen breslocatie): {resultaat[cfg.KOL_KI_BRESSEN].value_counts().sort_index().to_dict()} -> {cfg.KWALITEIT_TRAJECTDEEL}")
 
 
 if __name__ == "__main__":  # Alleen bij direct starten

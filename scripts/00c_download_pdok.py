@@ -18,9 +18,11 @@ RD = "http://www.opengis.net/def/crs/EPSG/0/28992"  # Coördinatenstelsel (RD Ne
 BLOKKEN_PER_CEL = cfg.GRID_CEL // cfg.WATER_BLOK  # 5 blokjes breed (en 5 hoog) per 25 m-cel
 
 
-def is_gewenst_water(eigenschappen):
-    """Meer/plas en zee altijd; van de waterlopen alleen de brede (50 m of breder)."""
-    if eigenschappen["typewater"] in cfg.WATER_TYPEN:  # Meer, plas of zee
+def is_gewenst_water(eigenschappen, vorm):
+    """Zee altijd; meren en plassen alleen vanaf WATER_MEER_MIN_HA hectare; van de waterlopen alleen de brede (50 m of breder)."""
+    if eigenschappen["typewater"] == "meer, plas":  # Meer of plas: alleen grote (kleine meren maken voor de check niet uit)
+        return vorm.area >= cfg.WATER_MEER_MIN_HA * 10000  # Oppervlakte in m² (1 ha = 10.000 m²)
+    if eigenschappen["typewater"] in cfg.WATER_TYPEN:  # Zee
         return True
     return eigenschappen["typewater"] == "waterloop" and eigenschappen["breedteklasse"] in cfg.RIVIER_BREEDTES  # Brede waterloop
 
@@ -34,7 +36,10 @@ def haal_waterpolygonen(xmin, ymin, xmax, ymax):
         antwoord.raise_for_status()
         data = antwoord.json()
         # Bewaar alleen de vorm van de gewenste watertypes
-        polygonen += [shape(w["geometry"]) for w in data["features"] if is_gewenst_water(w["properties"])]
+        for water in data["features"]:
+            vorm = shape(water["geometry"])  # GeoJSON omzetten naar een vorm (in RD, dus oppervlakte in m²)
+            if is_gewenst_water(water["properties"], vorm):
+                polygonen.append(vorm)
         # Link naar de volgende pagina (is leeg na de laatste pagina)
         url = next((l["href"] for l in data["links"] if l["rel"] == "next"), None)
     return polygonen

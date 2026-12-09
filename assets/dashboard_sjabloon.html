@@ -4,115 +4,144 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LVO-dashboard</title>
-<!-- Leaflet (kaartbibliotheek) vanaf CDN -->
+<!-- Leaflet (kaartbibliotheek) en Leaflet.markercluster (clusters van breslocaties) vanaf CDN -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <style>
-  /* Basis: één lettertype (RWS-lettertype, anders Segoe UI) en drie groottes: 11px klein, 13px normaal, 16px groot */
-  html, body { margin: 0; height: 100%; font-family: "RijksoverheidSansWebText", "Segoe UI", Arial, sans-serif; font-size: 13px; color: #000; background: #fff; }
-  /* Blauwe RWS-header met geel lintblokje */
-  #header { height: 56px; background: #154273; color: #fff; display: flex; align-items: stretch; }
-  #header .lint { width: 14px; background: #F9E11E; }
-  #header .tekst { padding: 6px 16px; display: flex; flex-direction: column; justify-content: center; }
-  #header .org { font-size: 11px; opacity: .85; letter-spacing: .04em; }
-  #header .titel { font-size: 16px; font-weight: bold; }
+  /* Lettertype Rijksoverheid Sans Text; wordt door stap 06 ingevuld (base64) */
+  /*__FONTS__*/
+  /* Basis: één lettertype, drie groottes (12 px toelichting, 14 px tekst, 18 px titels), rustige grijstinten */
+  html, body { margin: 0; height: 100%; font-family: RijksoverheidSansText, Verdana, Arial, sans-serif; font-size: 14px; color: #1f1f1f; background: #f4f5f7; }
+  /* Kop: wit met smal donkerblauw lint, titel en ondertitel */
+  #header { height: 56px; background: #fff; border-bottom: 1px solid #e3e5e8; display: flex; align-items: center; gap: 14px; }
+  #header .lint { width: 10px; align-self: stretch; background: #154273; }
+  #header .tekst { display: flex; flex-direction: column; line-height: 1.25; }
+  #header .titel { font-size: 18px; font-weight: bold; color: #154273; }
+  #header .sub { font-size: 12px; color: #6b7280; }
   /* Kaart vult de rest van het scherm */
-  #kaart { position: absolute; top: 56px; left: 0; right: 0; bottom: 0; }
-  /* Zwevend paneel rechtsboven: laagkeuze, achtergrond, zoeken, legenda */
-  #paneel { position: absolute; top: 68px; right: 12px; z-index: 1000; width: 250px; background: #fff;
-            border: 1px solid #c8c8c8; font-size: 13px; }
-  #paneel h3 { margin: 0; padding: 7px 10px; font-size: 13px; background: #F3F3F3; border-bottom: 1px solid #ddd; color: #154273; }
-  #paneel .blok { padding: 8px 10px; border-bottom: 1px solid #eee; }
-  #paneel label { display: block; padding: 2px 0; cursor: pointer; }
-  #paneel select, #paneel input[type=text] { width: 100%; box-sizing: border-box; padding: 4px; font: inherit; border: 1px solid #aaa; }
-  #zoekresultaten { list-style: none; margin: 4px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
-  #zoekresultaten li { padding: 3px 4px; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
-  #zoekresultaten li:hover { background: #e8f1f8; }
+  #kaart { position: absolute; top: 57px; left: 0; right: 0; bottom: 0; background: #eef0f2; }
+  /* Paneel rechtsboven als kaart: wit, afgerond, zachte schaduw */
+  #paneel { position: absolute; top: 72px; right: 14px; z-index: 1000; width: 270px; max-height: calc(100vh - 100px); overflow-y: auto;
+            background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+  #paneel h3 { margin: 0; padding: 12px 14px 4px; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; }
+  #paneel .blok { padding: 4px 14px 12px; border-bottom: 1px solid #f0f1f3; }
+  #paneel .blok:last-child { border-bottom: 0; }
+  #paneel label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+  #paneel input[type=checkbox] { accent-color: #154273; margin: 0; }
+  #paneel select, #paneel input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+  #paneel select:focus, #paneel input[type=text]:focus { outline: 2px solid #154273; outline-offset: -1px; }
+  #zoekresultaten { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
+  #zoekresultaten li { padding: 5px 6px; cursor: pointer; border-radius: 4px; }
+  #zoekresultaten li:hover { background: #eef2f7; }
   .klasse { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
-  .vakje { width: 22px; height: 12px; border: 1px solid #666; flex: none; }
-  .klein { color: #535353; font-size: 11px; }
+  .vakje { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .klein { color: #6b7280; font-size: 12px; }
   /* Kaart en popup: hetzelfde lettertype als de rest (Leaflet gebruikt anders Helvetica) */
   .leaflet-container { font: inherit; }
-  /* Popup-opmaak */
-  .leaflet-popup-content-wrapper { border-radius: 0; }
-  .leaflet-popup-content { margin: 0; font-size: 13px; }
+  /* Clusters van breslocaties: neutraal, gedempt blauw bolletje met het aantal (geen scorekleur) */
+  .cluster div { width: 100%; height: 100%; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #6b87ad;
+                 font-size: 12px; font-weight: bold; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); box-sizing: border-box; }
+  .cluster:hover div { background: #557299; }
+  /* Popup: witte kaart met afgeronde hoeken; titel donkerblauw, type als klein grijs label */
+  .leaflet-popup-content-wrapper { border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 0; overflow: hidden; }
+  .leaflet-popup-content { margin: 0; font-size: 14px; line-height: 1.4; }
+  /* Venster met informatie: altijd op dezelfde plek, midden in beeld (onder de kop) */
+  #venster { position: absolute; top: calc(50% + 28px); left: 50%; transform: translate(-50%, -50%); z-index: 1001; display: none; background: #fff; border-radius: 8px;
+             box-shadow: 0 6px 24px rgba(0,0,0,.18); max-height: calc(100vh - 90px); overflow-y: auto; font-size: 14px; line-height: 1.4; }
+  #venster .sluit { position: absolute; top: 8px; right: 10px; border: 0; background: none; font-size: 22px; line-height: 1; color: #6b7280; cursor: pointer; }
+  #venster .sluit:hover { color: #1f1f1f; }
   .pp-smal { width: 340px; }
-  .pp-breed { width: min(860px, 66vw); }
-  .pp-kop { background: #154273; color: #fff; padding: 8px 12px; }
-  .pp-type { font-size: 11px; opacity: .85; text-transform: uppercase; letter-spacing: .05em; }
-  .pp-titel { font-size: 16px; font-weight: bold; }
-  .pp-sub { font-size: 11px; opacity: .9; }
-  .pp-romp { padding: 8px 12px; max-height: min(380px, 50vh); overflow-y: auto; }
+  .pp-breed { width: min(860px, calc(100vw - 40px)); }
+  .pp-kop { background: #fff; color: #1f1f1f; padding: 12px 16px 10px; border-bottom: 1px solid #eceef1; }
+  .pp-type { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .06em; }
+  .pp-titel { font-size: 18px; font-weight: bold; color: #154273; }
+  .pp-sub { font-size: 12px; color: #6b7280; }
+  .pp-romp { padding: 10px 16px; max-height: min(380px, 50vh); overflow-y: auto; }
   /* Liggende indeling: informatie links, kaart rechts */
   .pp-twee { display: flex; height: min(400px, 52vh); }
-  .pp-links { width: 330px; flex: none; padding: 8px 12px; overflow-y: auto; box-sizing: border-box; }
-  .pp-rechts { flex: 1; min-width: 0; padding: 8px 12px 6px 0; display: flex; flex-direction: column; box-sizing: border-box; }
+  .pp-links { width: 330px; flex: none; padding: 10px 16px; overflow-y: auto; box-sizing: border-box; }
+  .pp-rechts { flex: 1; min-width: 0; padding: 10px 16px 8px 0; display: flex; flex-direction: column; box-sizing: border-box; }
   .pp-rechts .scroll { overflow-y: auto; flex: 1; }
-  #miniKaart { flex: 1; min-height: 0; border: 1px solid #c8c8c8; background: #eef2f5; position: relative; }
-  .kaart-legenda { background: rgba(255,255,255,.92); border: 1px solid #bbb; padding: 4px 6px; }
+  #miniKaart { flex: 1; min-height: 0; border: 1px solid #e3e5e8; border-radius: 6px; background: #eef0f2; position: relative; }
+  .kaart-legenda { background: rgba(255,255,255,.95); border-radius: 4px; padding: 4px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
   .kaart-legenda img { display: block; width: 80px; height: auto; }
-  .mini-melding { padding: 24% 12px 0; text-align: center; color: #535353; }
-  .pp-bron { font-size: 11px; color: #777; margin-top: 3px; }
-  .pp-kopje { font-weight: bold; color: #154273; margin: 6px 0 4px; }
-  .badge { display: inline-block; background: #F9E11E; color: #000; font-size: 11px; padding: 1px 6px; margin: 2px 0 4px; }
-  .ki-rij { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+  .mini-melding { padding: 24% 12px 0; text-align: center; color: #6b7280; }
+  .pp-bron { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+  .pp-kopje { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; margin: 10px 0 6px; }
+  .badge { display: inline-block; background: #eef2f7; color: #154273; font-size: 12px; padding: 1px 6px; border-radius: 4px; margin: 2px 0 4px; }
+  .ki-rij { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-bottom: 1px solid #f3f4f6; }
   .totaal { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 4px 0 6px; }
   /* i-knop en uitleg per indicator */
-  .i-knop { display: inline-block; width: 13px; height: 13px; padding: 0; margin-left: 3px; border: 1px solid #01689B;
-            border-radius: 50%; background: #fff; color: #01689B; font-family: inherit; font-weight: bold; font-size: 11px; line-height: 12px; text-align: center; cursor: pointer;
-            vertical-align: super; position: relative; top: -1px; }
-  .i-knop:hover, .i-knop.aan { background: #01689B; color: #fff; }
-  .ki-info { display: none; margin: 2px 0 6px; padding: 6px 8px; background: #F3F3F3; border-left: 3px solid #01689B; }
+  .i-knop { display: inline-block; width: 14px; height: 14px; padding: 0; margin-left: 4px; border: 1px solid #9ca3af;
+            border-radius: 50%; background: #fff; color: #6b7280; font-family: inherit; font-weight: bold; font-size: 10px; line-height: 12px; text-align: center; cursor: pointer;
+            vertical-align: middle; }
+  .i-knop:hover, .i-knop.aan { background: #154273; border-color: #154273; color: #fff; }
+  .ki-info { display: none; margin: 4px 0 8px; padding: 8px 10px; background: #f7f8fa; border-radius: 6px; font-size: 13px; }
   .ki-info.open { display: block; }
-  .ki-info ul { margin: 4px 0 0; padding: 0; list-style: none; }
-  .ki-info li { padding: 1px 0; }
+  .ki-info ul { margin: 6px 0 0; padding: 0; list-style: none; }
+  .ki-info li { padding: 2px 0; }
   .ki-info li b { display: inline-block; min-width: 18px; color: #154273; }
-  .ki-info .concept { color: #8a6d00; font-style: italic; margin-top: 4px; font-size: 11px; }
-  /* Sterren: grijze laag eronder, gele laag erboven met breedte = score */
+  .ki-info .concept { color: #8a6d00; font-style: italic; margin-top: 4px; font-size: 12px; }
+  /* Sterren (alleen bij BEOORDELING = "sterren"): grijze laag eronder, gele laag erboven met breedte = score */
   .sterren { position: relative; display: inline-block; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
   .sterren .leeg { color: #d4d4d4; }
   .sterren .vol { position: absolute; left: 0; top: 0; overflow: hidden; color: #F9E11E; -webkit-text-stroke: .6px #8a7700; }
   /* Beoordeling in 3 klassen: gekleurd label (matig / gemiddeld / goed) */
-  .oordeel { display: inline-block; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
-  .oordeel.groot { font-size: 16px; padding: 3px 10px; }
-  .getal { color: #535353; min-width: 22px; display: inline-block; text-align: right; }
+  .oordeel { display: inline-block; padding: 1px 8px; border-radius: 10px; white-space: nowrap; font-size: 13px; }
+  .oordeel.groot { font-size: 16px; padding: 3px 12px; }
+  .getal { color: #6b7280; min-width: 22px; display: inline-block; text-align: right; }
+  /* Checks: groen vinkje (goed), rood kruisje (niet goed), bij een gemiddelde het aandeel goed */
+  .check { font-weight: bold; white-space: nowrap; }
+  .check.goed, .check.fout { display: inline-flex; vertical-align: middle; }
+  .check svg { width: 18px; height: 18px; display: block; }
+  .check.deels { color: #374151; }
+  .check.onbekend { color: #9ca3af; font-weight: normal; font-size: 12px; }
   /* Klein gekleurd blokje voor de beoordeling in de scenariotabel */
-  .blokje { display: inline-block; width: 14px; height: 14px; vertical-align: middle; }
+  .blokje { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; }
   /* Tabellen in de popup */
   table.info { border-collapse: collapse; width: 100%; }
-  table.info td { padding: 2px 4px; border-bottom: 1px solid #eee; vertical-align: top; }
-  table.info td:first-child { color: #535353; width: 42%; }
+  table.info td { padding: 4px 4px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+  table.info td:first-child { color: #6b7280; width: 42%; }
   table.scen { border-collapse: collapse; width: 100%; }
-  table.scen th { text-align: left; font-weight: normal; color: #535353; border-bottom: 1px solid #ccc; padding: 3px 4px; position: sticky; top: 0; background: #fff; vertical-align: bottom; }
-  table.scen td { padding: 3px 4px; border-bottom: 1px solid #eee; white-space: nowrap; }
+  table.scen th { text-align: left; font-weight: normal; font-size: 12px; color: #6b7280; border-bottom: 1px solid #e3e5e8; padding: 4px; position: sticky; top: 0; background: #fff; vertical-align: bottom; }
+  table.scen td { padding: 4px; border-bottom: 1px solid #f3f4f6; white-space: nowrap; }
   table.scen tr.klik { cursor: pointer; }
-  table.scen tr.klik:hover { background: #e8f1f8; }
-  /* Navigatiebalk onderaan de popup */
-  .pp-nav { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #F3F3F3; border-top: 1px solid #ddd; }
-  .pp-nav button { background: #01689B; color: #fff; border: 0; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .pp-nav button:disabled { background: #b5c9d6; cursor: default; }
-  .pp-nav .wit { background: #fff; color: #01689B; border: 1px solid #01689B; }
+  table.scen tr.klik:hover { background: #eef2f7; }
+  /* Knoppenbalk onderaan de popup: donkerblauw (hoofdknop), omlijnd (tweede knop), OK rechts */
+  .pp-nav { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #fafbfc; border-top: 1px solid #eceef1; }
+  .pp-nav button { background: #154273; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  .pp-nav button:hover { background: #0f3157; }
+  .pp-nav button:disabled { background: #c9d3df; cursor: default; }
+  .pp-nav .wit { background: #fff; color: #154273; border: 1px solid #c9ced6; }
+  .pp-nav .wit:hover { background: #eef2f7; }
+  .pp-nav .ok { margin-left: auto; min-width: 64px; }
 </style>
 </head>
 <body>
-<!-- Header -->
+<!-- Kop: wit met smal donkerblauw lint -->
 <div id="header"><div class="lint"></div><div class="tekst">
-  <span class="org">Rijkswaterstaat</span>
-  <span class="titel">LVO-dashboard &ndash; Kwaliteit overstromingsscenario's</span>
+  <span class="titel">LVO-dashboard</span>
+  <span class="sub">Rijkswaterstaat &middot; Kwaliteit overstromingsscenario's</span>
 </div></div>
 <!-- Kaart -->
 <div id="kaart"></div>
-<!-- Zwevend paneel -->
+<!-- Paneel rechtsboven -->
 <div id="paneel">
   <h3>Kaartlagen</h3>
   <div class="blok" id="laagkeuze"></div>
   <h3>Overstromingstype</h3>
-  <div class="blok"><div id="typefilter"></div><div class="klein" id="typetelling" style="margin-top:3px"></div>
-    <div class="klein">Filtert de breslocaties</div></div>
-  <div class="blok"><span class="klein">Achtergrondkaart</span><select id="achtergrond"></select></div>
-  <div class="blok"><input type="text" id="zoek" placeholder="Zoek op naam of ID..."><ul id="zoekresultaten"></ul></div>
+  <div class="blok"><div id="typefilter"></div><div class="klein" id="typetelling" style="margin-top:4px"></div></div>
+  <h3>Achtergrondkaart</h3>
+  <div class="blok"><select id="achtergrond"></select></div>
+  <h3>Zoeken</h3>
+  <div class="blok"><input type="text" id="zoek" placeholder="Naam of ID"><ul id="zoekresultaten"></ul></div>
+  <h3>Legenda</h3>
   <div class="blok" id="legenda"></div>
 </div>
+<!-- Venster met informatie over de aangeklikte breslocatie of lijn (altijd op dezelfde plek) -->
+<div id="venster"></div>
 
 <script>
 // ------------------------------------------------------------ data (wordt door Python ingevuld)
@@ -173,10 +202,23 @@ function kleur(score) {  // Kleur van de klasse waarin de score valt
   if (score === null || score === undefined) return "#BDBDBD";  // Geen scenario's gekoppeld: grijs
   return klasseVan(score).kleur;  // Klassekleur
 }
+// Icoontjes voor de checks: gevuld rondje (groen of rood, zelfde kleuren als de score) met een wit vinkje of kruisje
+const ICOON_GOED = `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#4E8A3E"/><path d="M5.5 10.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICOON_FOUT = `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#C8452C"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+function checkHtml(v) {  // Check als ✓ (goed) of ✗ (niet goed); bij een gemiddelde het aandeel ✓
+  if (v === null || v === undefined || v === 0) return `<span class="check onbekend">onbekend</span>`;  // Niet te beoordelen
+  if (v >= DATA.checkGoed) return `<span class="check goed" title="Goed">${ICOON_GOED}</span>`;  // Groen rondje met wit vinkje
+  if (v <= DATA.checkFout) return `<span class="check fout" title="Niet goed">${ICOON_FOUT}</span>`;  // Rood rondje met wit kruisje
+  const pct = Math.round((v - DATA.checkFout) / (DATA.checkGoed - DATA.checkFout) * 100);  // Aandeel goed bij een gemiddelde
+  return `<span class="check deels">${pct}% goed</span>`;  // Aandeel goed bij een gemiddelde
+}
+function kiWaarde(scores, i) {  // Waarde van KI i: ✓/✗ bij een check, anders sterren
+  return DATA.kiCheck.includes(i) ? checkHtml(scores[i]) : waardering(scores[i]);
+}
 function kiRijen(scores, zonder = []) {  // Rijen met label, i-knop en beoordeling per KI; 'zonder' = KI's die je overslaat
   return DATA.kiLabels.map((lab, i) => zonder.includes(i) ? "" :  // Overgeslagen KI: geen rij
     `<div class="ki-rij"><span>${esc(lab)}<button class="i-knop" id="iKnop${i}" title="Hoe is deze indicator bepaald?" onclick="toggleInfo(${i}, event)">i</button></span>` +
-    `<span>${waardering(scores[i])}</span></div>` +  // Rij met sterren of label
+    `<span>${kiWaarde(scores, i)}</span></div>` +  // Rij met sterren of ✓/✗
     infoBlok(i)  // Uitleg (verborgen tot op de i-knop geklikt wordt)
   ).join("");  // Samenvoegen
 }
@@ -187,7 +229,7 @@ function infoBlok(i) {  // Verborgen uitlegblok voor indicator i
     `<li>${DRIE_KLASSEN ? oordeel(Number(r[0]), false) : `<b>${esc(r[0])}★</b>`} ${esc(r[1])}</li>`).join("");
   return `<div class="ki-info" id="kiInfo${i}"><b>${esc(DATA.kiLabels[i])}</b><br>${esc(inf.wat || "Geen uitleg beschikbaar.")}` +
          (schaal ? `<ul>${schaal}</ul>` : "") +  // Schaal
-         `<div class="klein" style="margin-top:4px">${DRIE_KLASSEN ? "Beoordeling in 3 klassen: matig, gemiddeld of goed." : "Score van 0 (laag) tot 5 sterren (hoog)."} ` +
+         `<div class="klein" style="margin-top:4px">${DATA.kiCheck.includes(i) ? `Check: <span class="check goed">${ICOON_GOED}</span> goed (telt als 5 sterren), <span class="check fout">${ICOON_FOUT}</span> niet goed (telt als 1 ster).` : DRIE_KLASSEN ? "Beoordeling in 3 klassen: matig, gemiddeld of goed." : "Score van 1 (laag) tot 5 sterren (hoog)."} ` +
          `Bij een gemiddelde wordt dezelfde indicator gemiddeld; onbekend telt niet mee.</div>` +  // Algemene uitleg
          (DATA.kiInfoConcept ? `<div class="concept">Concept-uitleg: afgeleid uit de data, nog niet bevestigd.</div>` : "") + `</div>`;  // Concept-melding
 }
@@ -209,17 +251,22 @@ function infoTabel(obj) {  // Tabel met sleutel/waarde-paren
 const kaart = L.map("kaart", { zoomControl: true, preferCanvas: true }).setView(DATA.centrum, DATA.zoom);  // Kaart aanmaken
 const tekenaar = L.canvas({ tolerance: 6 });  // Canvas-renderer: snel en makkelijk klikken op dunne lijnen
 let achtergrondLaag = null;  // Huidige achtergrond
+function tegels(naam) {  // Tegellaag voor een achtergrond uit config.py (adres en bronvermelding)
+  const a = DATA.achtergronden[naam];  // {url, bron}
+  return L.tileLayer(a.url, { maxZoom: 19, attribution: a.bron, subdomains: "abcd" });  // Tegels
+}
 function zetAchtergrond(naam) {  // Achtergrond wisselen
   if (achtergrondLaag) kaart.removeLayer(achtergrondLaag);  // Oude weg
-  achtergrondLaag = L.tileLayer(DATA.pdok[naam], { maxZoom: 19, minZoom: 6, attribution: "Kaartgegevens &copy; Kadaster / PDOK" }).addTo(kaart);  // Nieuwe erbij
+  achtergrondLaag = tegels(naam).addTo(kaart);  // Nieuwe erbij
 }
 const selAchter = document.getElementById("achtergrond");  // Keuzelijst achtergrond
-Object.keys(DATA.pdok).forEach(n => selAchter.add(new Option(n, n)));  // Opties vullen
+Object.keys(DATA.achtergronden).forEach(n => selAchter.add(new Option(n, n)));  // Opties vullen
 selAchter.onchange = () => zetAchtergrond(selAchter.value);  // Bij wijzigen wisselen
-zetAchtergrond(Object.keys(DATA.pdok)[0]);  // Start met de eerste (grijs)
+zetAchtergrond(Object.keys(DATA.achtergronden)[0]);  // Start met de eerste (licht grijs, heel Europa)
 
 // ------------------------------------------------------------ lagen
-const lagen = {};  // Gebouwde Leaflet-lagen (lui opgebouwd)
+const lagen = {};  // Gebouwde Leaflet-lagen (lui opgebouwd); bij breslocaties de clustergroep
+const basisLagen = {};  // De GeoJSON-lagen zelf (nodig om de stijl na een selectie te herstellen)
 const index = {};  // Per laag: id -> Leaflet-object (voor zoeken); bevat bij breslocaties alleen wat het filter doorlaat
 const zichtbaar = new Set();  // Namen van de lagen die nu op de kaart staan (er mogen er meerdere tegelijk zijn)
 const gekozenTypen = new Set(Object.keys(DATA.typeLabels));  // Aangevinkte overstromingstypen (start: alle)
@@ -230,6 +277,7 @@ function typeToegestaan(typen) {  // Heeft een breslocatie minstens één scenar
 }
 function stijl(laag, f) {  // Standaardstijl per feature
   const k = kleur(f.properties.score);  // Kleur op score (grijs zonder scenario's)
+  if (laag === "waterschappen") return { color: "#6b7280", weight: 1, fillColor: k, fillOpacity: 0.45, renderer: tekenaar };  // Vlakken: dunne grijze rand, gekleurde vulling
   return { color: k, weight: 3, opacity: 0.95, renderer: tekenaar };  // Lijnen
 }
 function bouwLaag(laag) {  // Leaflet-laag maken uit GeoJSON
@@ -237,12 +285,14 @@ function bouwLaag(laag) {  // Leaflet-laag maken uit GeoJSON
   const opties = {
     style: f => stijl(laag, f),  // Stijl voor lijnen/vlakken
     pointToLayer: (f, ll) => L.circleMarker(ll, {  // Breslocaties als cirkels
-      renderer: tekenaar, radius: 4 + Math.min(f.properties.n - 1, 5),  // Groter bij meer scenario's
+      renderer: tekenaar, radius: 6,  // Vaste grootte (ook bij meerdere scenario's)
       color: "#333", weight: 1, fillColor: kleur(f.properties.score), fillOpacity: 0.9 }),  // Kleur op score
     onEachFeature: (f, l) => { index[laag][f.properties.id] = l; },  // In index opnemen
   };
   if (laag === "breslocaties") opties.filter = f => typeToegestaan(f.properties.typen);  // Typefilter
-  const gj = L.geoJSON(DATA.lagen[laag], opties);  // Laag bouwen
+  basisLagen[laag] = L.geoJSON(DATA.lagen[laag], opties);  // GeoJSON-laag bouwen
+  // Breslocaties in clusters (uitgezoomd een bolletje met het aantal); lijnlagen gewoon
+  const gj = laag === "breslocaties" ? maakCluster().addLayer(basisLagen[laag]) : basisLagen[laag];
   gj.on("mouseover", e => {  // Tooltip bij hover
     const p = e.layer.feature.properties;  // Eigenschappen
     hoverTip.setContent(esc(p.naam) + (p.n ? ` (${p.n} scenario${p.n > 1 ? "'s" : ""})` : "")).setLatLng(e.latlng).addTo(kaart);  // Tonen
@@ -252,16 +302,29 @@ function bouwLaag(laag) {  // Leaflet-laag maken uit GeoJSON
   gj.on("click", e => { L.DomEvent.stopPropagation(e); selecteer(laag, e.layer, e.latlng); });  // Klik -> popup
   return gj;  // Laag teruggeven
 }
+// Breslocaties in clusters: uitgezoomd een bolletje met het aantal; klikken zoomt in; vanaf zoomniveau 12 losse punten
+function maakCluster() {
+  return L.markerClusterGroup({
+    disableClusteringAtZoom: 12, maxClusterRadius: 50, showCoverageOnHover: false, spiderfyOnMaxZoom: false,
+    iconCreateFunction: c => {  // Neutraal bolletje met het aantal breslocaties (de scores zie je pas bij inzoomen)
+      const n = c.getChildCount();  // Aantal breslocaties in het cluster
+      const maat = n < 10 ? 30 : n < 100 ? 38 : 46;  // Groter bij meer breslocaties
+      return L.divIcon({ html: `<div>${n}</div>`, className: "cluster", iconSize: [maat, maat] });
+    },
+  });
+}
 function breslocatiesBovenop() {  // Breslocaties altijd bovenop, zodat ze klikbaar blijven boven lijnen
-  if (zichtbaar.has("breslocaties") && lagen.breslocaties) lagen.breslocaties.bringToFront();  // Naar voren
+  const b = basisLagen.breslocaties;  // GeoJSON-laag van de breslocaties
+  if (zichtbaar.has("breslocaties") && b) b.eachLayer(l => { if (l._map && l.bringToFront) l.bringToFront(); });  // Losse punten naar voren
 }
 function zetLaag(laag, aan) {  // Een laag aan- of uitzetten (andere lagen blijven staan)
   if (aan) {  // Aanzetten
     if (!lagen[laag]) lagen[laag] = bouwLaag(laag);  // Eerste keer opbouwen
     lagen[laag].addTo(kaart);  // Tonen
+    if (laag === "waterschappen") lagen[laag].bringToBack();  // Vlakken onder de lijnen, zodat lijnen klikbaar blijven
     zichtbaar.add(laag);  // Onthouden
   } else {  // Uitzetten
-    if (sel && sel.laag === laag) kaart.closePopup();  // Popup van deze laag sluiten
+    if (sel && sel.laag === laag) sluitVenster();  // Venster van deze laag sluiten
     if (lagen[laag]) kaart.removeLayer(lagen[laag]);  // Laag weg
     zichtbaar.delete(laag);  // Vergeten
   }
@@ -287,7 +350,7 @@ function telBreslocaties() {  // Aantal zichtbare breslocaties bijwerken
 }
 typefilter.onchange = e => {  // Filter gewijzigd
   if (e.target.checked) gekozenTypen.add(e.target.value); else gekozenTypen.delete(e.target.value);  // Type aan/uit
-  kaart.closePopup();  // Open popup sluiten (de locatie kan wegvallen)
+  sluitVenster();  // Open venster sluiten (de locatie kan wegvallen)
   const aan = zichtbaar.has("breslocaties");  // Staat de laag aan?
   if (lagen.breslocaties && aan) kaart.removeLayer(lagen.breslocaties);  // Oude laag weg
   lagen.breslocaties = bouwLaag("breslocaties");  // Opnieuw bouwen met het filter
@@ -309,20 +372,25 @@ function tekenLegenda() {  // Legenda met klassen voor de zichtbare lagen
     `<span class="klein">${titel}</span>` + rijen +  // Kop en klassen
     (heeftLijn ? `<div class="klasse"><span class="vakje" style="background:#BDBDBD"></span>Geen scenario's gekoppeld</div>` : "") +  // Grijs
     `<div class="klein" style="margin-top:4px">Ondergrens telt mee in de klasse. Totaalscore = gemiddelde van de indicatoren; onbekend telt niet mee.</div>` +  // Uitleg
-    (heeftBres ? `<div class="klein">Grotere cirkel = meer scenario's</div>` : "");  // Uitleg grootte
+    (heeftBres ? `<div class="klein">Uitgezoomd zijn breslocaties gebundeld (blauw bolletje met het aantal); klik erop om in te zoomen.</div>` : "");  // Uitleg clusters
 }
 
 // ------------------------------------------------------------ selectie en popup
 let sel = null;  // Huidige selectie: {laag, layer, pagina}
-const popup = L.popup({ maxWidth: 1000, minWidth: 340, autoPanPaddingTopLeft: [20, 70], autoPanPaddingBottomRight: [280, 20] });  // Eén popup (breedte volgt de inhoud)
-popup.on("remove", () => {  // Bij sluiten highlight weg
+const venster = document.getElementById("venster");  // Vast venster linksboven: komt altijd op dezelfde plek
+L.DomEvent.disableClickPropagation(venster);  // Klikken in het venster niet doorgeven aan de kaart
+L.DomEvent.disableScrollPropagation(venster);  // Scrollen in het venster zoomt de kaart niet
+function sluitVenster() {  // Venster sluiten en de highlight weghalen
   sluitMini();  // Minikaart opruimen
+  venster.style.display = "none";  // Verbergen
+  venster.innerHTML = "";  // Inhoud weg
   if (sel) herstelStijl(sel);  // Highlight van het gesloten item weg
   sel = null;  // Niets meer geselecteerd
-});
+}
+kaart.on("click", sluitVenster);  // Klik op een lege plek in de kaart sluit het venster
 
 function herstelStijl(s) {  // Highlight van een selectie weghalen
-  lagen[s.laag].resetStyle(s.layer);  // Terug naar standaardstijl
+  basisLagen[s.laag].resetStyle(s.layer);  // Terug naar standaardstijl
 }
 function selecteer(laag, layer, latlng) {  // Item selecteren en popup openen
   if (sel && sel.layer !== layer) herstelStijl(sel);  // Vorige highlight weg
@@ -331,15 +399,13 @@ function selecteer(laag, layer, latlng) {  // Item selecteren en popup openen
   sel = { laag, layer, pagina: loc && loc.scenarios.length > 1 ? 0 : 1 };  // Start op overview (of scenario 1)
   layer.setStyle(laag === "breslocaties" ? { color: "#154273", weight: 4 } : { color: "#154273", weight: 7 });  // Donkerblauwe highlight
   if (layer.bringToFront) layer.bringToFront();  // Bovenop tekenen
-  const plek = latlng || (layer.getLatLng ? layer.getLatLng() : layer.getBounds().getCenter());  // Positie popup
-  popup.setLatLng(plek);  // Positie zetten
-  toonPopup(true);  // Inhoud tonen en popup openen (een open popup ter plekke verversen voorkomt een sluit/open-cyclus die de selectie wist)
+  toonPopup();  // Inhoud tonen in het vaste venster
 }
 function ga(naar, ev) {  // Naar een pagina in de popup (0 = overview)
   if (ev) ev.stopPropagation();  // Klik niet doorgeven: de knop wordt zo vervangen en Leaflet zou de klik anders als kaartklik zien en de popup sluiten
   if (!sel) return;  // Niets geselecteerd
   sel.pagina = naar;  // Pagina zetten
-  toonPopup(false);  // Opnieuw tekenen (incl. minikaart)
+  toonPopup();  // Opnieuw tekenen (incl. minikaart)
 }
 
 function popupHtml() {  // Volledige popup-inhoud voor de selectie
@@ -350,31 +416,33 @@ function popupHtml() {  // Volledige popup-inhoud voor de selectie
   const kop = `<div class="pp-kop"><div class="pp-type">Breslocatie &middot; ${n} scenario${n > 1 ? "'s" : ""}</div>` +
               `<div class="pp-titel">${esc(p.naam)}</div><div class="pp-sub">${esc(p.gebied)}${p.buitenwater ? " &middot; " + esc(p.buitenwater) : ""}</div></div>`;  // Kop
   const body = sel.pagina === 0 ? overviewHtml(loc) : scenarioHtml(loc.scenarios[sel.pagina - 1], sel.pagina, n);  // Links + rechts
-  return `<div class="pp-breed">${kop}<div class="pp-twee">${body}</div>${n > 1 ? navHtml(n) : ""}</div>`;  // Samenvoegen
+  return `<div class="pp-breed">${kop}<div class="pp-twee">${body}</div>${navHtml(n)}</div>`;  // Samenvoegen (knoppenbalk met OK altijd)
 }
 function overviewHtml(loc) {  // Overview bij meerdere scenario's: totaal links, scenariotabel rechts
   const ov = loc.overview;  // Gemiddelden over de scenario's
   let links = `<div class="klein">Gemiddelde over ${loc.scenarios.length} scenario's</div>`;  // Uitleg
   links += `<div class="pp-kopje">Totaalscore</div><div class="totaal">${waardering(ov.totaal, true)}</div>`;  // Totaal
-  links += `<div class="pp-kopje">Per indicator</div>` + kiRijen(ov.ki);  // Per KI
+  links += `<div class="pp-kopje">Per indicator</div>` + kiRijen(ov.ki, DATA.kiAlleenLijnen);  // Per KI (zonder KI's die alleen bij lijnen horen)
   // Welke indicatoren in de tabel komen (sommige zijn per breslocatie gelijk en staan alleen links)
-  const inTabel = DATA.kiLabels.map((_, i) => i).filter(i => !DATA.kiNietInTabel.includes(i));
+  const inTabel = DATA.kiLabels.map((_, i) => i).filter(i => !DATA.kiNietInTabel.includes(i) && !DATA.kiAlleenLijnen.includes(i));
   // Tabelkop: nummer, datum, herhalingstijd en de indicatoren (voluit)
   let rechts = `<div class="pp-kopje" style="margin-top:0">Scenario's (klik om te openen)</div><div class="scroll"><table class="scen">` +
-       `<tr><th>#</th><th>Datum</th><th>Herhalingstijd (jaar)</th>` +
+       `<tr><th>#</th><th>Datum</th><th>Herhalingstijd (jaar)</th><th>Totaalscore</th>` +
        inTabel.map(i => `<th>${esc(DATA.kiLabels[i])}</th>`).join("") + `</tr>`;
   // Per scenario een rij met gekleurde blokjes; klikken opent dat scenario
   loc.scenarios.forEach((s, nr) => {
     rechts += `<tr class="klik" onclick="ga(${nr + 1}, event)"><td>${nr + 1}</td><td>${esc(s.datum ?? "?")}</td>` +
-         `<td>${esc(jaren(s.herhalingstijd) ?? "?")}</td>` +
-         inTabel.map(i => `<td>${DRIE_KLASSEN ? blokje(s.ki[i]) : s.ki[i] + " ★"}</td>`).join("") + `</tr>`;
+         `<td>${esc(jaren(s.herhalingstijd) ?? "?")}</td><td>${s.totaal ? getal(s.totaal) : "&ndash;"}</td>` +
+         inTabel.map(i => `<td>${DATA.kiCheck.includes(i) ? checkHtml(s.ki[i]) : DRIE_KLASSEN ? blokje(s.ki[i]) : (s.ki[i] ? s.ki[i] + " ★" : "&ndash;")}</td>`).join("") + `</tr>`;
   });
   rechts += `</table></div>`;  // Tabel afsluiten
   return `<div class="pp-links">${links}</div><div class="pp-rechts">${rechts}</div>`;  // Twee kolommen
 }
 function scenarioHtml(s, nr, n) {  // Eén scenario: informatie links, interactieve kaart rechts
   let links = n > 1 ? `<div class="pp-kopje" style="margin-top:0">Scenario ${nr} van ${n}</div>` : "";  // Titel bij meerdere
-  links += `<div class="pp-kopje">${DRIE_KLASSEN ? "Beoordeling" : "Sterrenbeoordeling"}</div>` + kiRijen(s.ki, DATA.kiNietInTabel);  // Echte scores, zonder spreiding herhalingstijd
+  links += `<div class="pp-kopje">Totaalscore scenario</div><div class="totaal">${waardering(s.totaal, true)}</div>` +  // Totaalscore (gemiddelde van de KI's van het scenario)
+           `<div class="klein">Gemiddelde van de indicatoren van dit scenario (zonder spreiding herhalingstijd)</div>`;
+  links += `<div class="pp-kopje">${DRIE_KLASSEN ? "Beoordeling" : "Sterrenbeoordeling"}</div>` + kiRijen(s.ki, DATA.kiNietInTabel.concat(DATA.kiAlleenLijnen));  // Echte scores, zonder spreiding herhalingstijd en lijn-KI's
   links += `<div class="pp-kopje">Scenario-informatie</div>` + infoTabel({  // Eigenschappen
     "Scenario-ID": s.id, "Naam in scenario": s.naam, "Datum": s.datum, "Leeftijd (jaar)": s.leeftijd,
     "Herhalingstijd (jaar)": jaren(s.herhalingstijd),
@@ -399,7 +467,7 @@ function initMini() {  // Interactieve kaart opbouwen als de popup een scenario 
   const s = DATA.locaties[sel.layer.feature.properties.id].scenarios[sel.pagina - 1];  // Huidig scenario
   if (!s.ws || !s.bbox) return;  // Geen WMS-gegevens
   miniKaart = L.map(el, { zoomControl: true, attributionControl: false, scrollWheelZoom: true });  // Interactieve kaart
-  L.tileLayer(DATA.pdok[selAchter.value], { maxZoom: 19 }).addTo(miniKaart);  // Zelfde achtergrond als de hoofdkaart
+  tegels(selAchter.value).addTo(miniKaart);  // Zelfde achtergrond als de hoofdkaart
   const wms = L.tileLayer.wms(`${DATA.wmsBasis}/${s.ws}/scenario_${s.id}/wms`, {  // WMS van dit scenario
     layers: `scenario_${s.id}`, styles: "", format: "image/png", transparent: true, version: "1.3.0", opacity: 0.9 });  // Waterdiepte
   wms.on("tileerror", () => {  // Server geeft geen kaartje
@@ -420,37 +488,47 @@ function initMini() {  // Interactieve kaart opbouwen als de popup een scenario 
   miniKaart.invalidateSize();  // Afmetingen opnieuw bepalen nu de popup zichtbaar is
   miniKaart.fitBounds([[s.bbox[0], s.bbox[1]], [s.bbox[2], s.bbox[3]]], { padding: [6, 6] });  // Opnieuw inpassen met de juiste afmetingen
 }
-function toonPopup(openen) {  // Popup-inhoud (opnieuw) tekenen en minikaart opbouwen
+function toonPopup() {  // Inhoud van het venster (opnieuw) tekenen en minikaart opbouwen
   sluitMini();  // Oude minikaart weg vóór de inhoud vervangen wordt
-  popup.setContent(popupHtml());  // Inhoud zetten
-  if (openen && !popup.isOpen()) popup.openOn(kaart);  // Openen als hij nog dicht is
+  venster.innerHTML = `<button class="sluit" title="Sluiten" onclick="sluitVenster()">&times;</button>` + popupHtml();  // Kruisje en inhoud
+  venster.style.display = "block";  // Tonen
   initMini();  // Minikaart opbouwen
-  clearTimeout(toonPopup.t);  // Eerdere vertraagde correctie annuleren
-  toonPopup.t = setTimeout(() => { if (popup.isOpen() && popup._adjustPan) popup._adjustPan(); }, 450);  // Na een zoom-/pananimatie de popup alsnog volledig in beeld schuiven
 }
-function navHtml(n) {  // Navigatie onder de popup
+const OK_KNOP = `<button class="ok" onclick="sluitVenster()">OK</button>`;  // Knop die het venster sluit
+function navHtml(n) {  // Knoppenbalk onder de popup: bladeren (bij meerdere scenario's) en OK
+  if (n <= 1) return `<div class="pp-nav">${OK_KNOP}</div>`;  // Eén scenario: alleen OK
   const p = sel.pagina;  // Huidige pagina
   return `<div class="pp-nav">` +
-    `<button onclick="ga(${p - 1}, event)" ${p <= 0 ? "disabled" : ""}>&lsaquo; Vorige</button>` +  // Vorige
+    `<button class="wit" onclick="ga(${p - 1}, event)" ${p <= 0 ? "disabled" : ""}>&lsaquo; Vorige</button>` +  // Vorige
     `<button class="wit" onclick="ga(0, event)" ${p === 0 ? "disabled" : ""}>Overzicht</button>` +  // Terug naar overview
-    `<span class="klein">${p === 0 ? "overzicht" : p + " / " + n}</span>` +  // Positie
-    `<button onclick="ga(${p + 1}, event)" ${p >= n ? "disabled" : ""}>Volgende &rsaquo;</button></div>`;  // Volgende
+    `<button class="wit" onclick="ga(${p + 1}, event)" ${p >= n ? "disabled" : ""}>Volgende &rsaquo;</button>` +  // Volgende
+    `<span class="klein">${p === 0 ? "overzicht" : p + " / " + n}</span>` + OK_KNOP + `</div>`;  // Positie en OK
 }
 function popupGemiddeld(p) {  // Popup voor trajecten en keringen (smal, één kolom)
-  const typen = { trajecten: "Primair dijktraject", keringen: "Niet-primaire kering" };  // Labels
+  if (sel.laag === "waterschappen") {  // Waterschap: gemiddelde totaalscore en per overstromingstype
+    const midden = p.n > 0
+      ? `<div class="klein">Gemiddelde totaalscore van de ${p.n} scenario's waarvan de doorbraaklocatie in dit waterschap ligt</div>` +
+        `<div class="pp-kopje">Gemiddelde totaalscore</div><div class="totaal">${waardering(p.score, true)}</div>` +
+        `<div class="pp-kopje">Per overstromingstype</div>` + infoTabel(p.info)
+      : `<div class="klein">Geen scenario's met de doorbraaklocatie in dit waterschap.</div>`;
+    return `<div class="pp-smal"><div class="pp-kop"><div class="pp-type">Waterschap</div><div class="pp-titel">${esc(p.naam)}</div></div>` +
+           `<div class="pp-romp">${midden}</div><div class="pp-nav">${OK_KNOP}</div></div>`;
+  }
+  const typen = { trajectdelen: "Primair trajectdeel", trajecten: "Primair dijktraject", keringen: "Niet-primaire kering" };  // Labels
   const soort = (DATA.koppelTypen[sel.laag] || []).join(" en ");  // Overstromingstypen die meetellen
   let midden;  // Gemiddelde scores of melding
   if (p.ki && p.n > 0) {  // Er zijn gekoppelde scenario's
     midden = `<div class="klein">Gemiddelde over ${p.n} scenario${p.n > 1 ? "'s" : ""} (type ${esc(soort)}) van breslocaties binnen ${DATA.koppelAfstand} m van deze lijn</div>` +
              `<div class="pp-kopje">Totaalscore</div><div class="totaal">${waardering(p.score, true)}</div>` +
-             `<div class="pp-kopje">Per indicator</div>` + kiRijen(p.ki);  // Totaal en gemiddelden per KI
+             `<div class="pp-kopje">Per indicator</div>` + kiRijen(p.ki, ["trajectdelen", "trajecten"].includes(sel.laag) ? [] : DATA.kiAlleenLijnen);  // Totaal en gemiddelden per KI
   } else {  // Niets gekoppeld
     midden = `<div class="pp-kopje">Gemiddelde score</div><div class="klein">Geen scenario's (type ${esc(soort)}) gekoppeld: ` +
              `geen breslocatie binnen ${DATA.koppelAfstand} m van deze lijn.</div>`;  // Melding
   }
   return `<div class="pp-smal"><div class="pp-kop"><div class="pp-type">${typen[sel.laag]}</div><div class="pp-titel">${esc(p.naam)}</div></div>` +  // Kop
          `<div class="pp-romp">${midden}` +  // Scores
-         `<div class="pp-kopje">Informatie</div>` + infoTabel(p.info) + `</div></div>`;  // Attributen
+         `<div class="pp-kopje">Informatie</div>` + infoTabel(p.info) + `</div>` +  // Attributen
+         `<div class="pp-nav">${OK_KNOP}</div></div>`;  // OK-knop
 }
 
 // ------------------------------------------------------------ zoeken
@@ -473,9 +551,13 @@ zoekVeld.oninput = () => {  // Bij typen
                      (zichtbaar.size > 1 ? ` · ${DATA.laagLabels[laag]}` : "");  // Tekst, met laagnaam bij meerdere lagen
     li.onclick = () => {  // Klik op resultaat
       const l = index[laag][f.properties.id];  // Leaflet-object
-      if (l.getLatLng) kaart.setView(l.getLatLng(), 13); else kaart.fitBounds(l.getBounds(), { maxZoom: 13 });  // Inzoomen
-      selecteer(laag, l, null);  // Popup openen
       zoekLijst.innerHTML = "";  // Lijst sluiten
+      if (laag === "breslocaties") {  // Breslocatie: inzoomen tot hij los uit zijn cluster komt, dan de popup openen
+        lagen.breslocaties.zoomToShowLayer(l, () => selecteer(laag, l, null));
+        return;
+      }
+      kaart.fitBounds(l.getBounds(), { maxZoom: 13 });  // Lijn: inzoomen
+      selecteer(laag, l, null);  // Popup openen
     };
     zoekLijst.appendChild(li);  // Toevoegen
   });

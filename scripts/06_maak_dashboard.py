@@ -114,6 +114,7 @@ def maak_breslocaties(scenarios, breslocaties):
                 "resolutie": schoon(pd.to_numeric(rij[cfg.KOL_RESOLUTIE], errors="coerce")),
                 "methode": schoon(rij[cfg.KOL_METHODE]),
                 "herhalingstijd": schoon(frequentie) if frequentie > 0 else None,  # 0 of lager is ongeldig
+                "totaal": schoon(rij[cfg.KOL_TOTAALSCORE]),  # Totaalscore van het scenario (stap 01c)
                 "ki": [int(rij[kolom]) if kolom in rij else 0 for kolom in cfg.KI_KOLOMMEN],  # KI's die alleen bij lijnen horen: 0
                 "type": rij[cfg.KOL_TYPE],
                 **wms.get(rij[cfg.KOL_ID], {}),  # Waterdieptekaart, als die bestaat
@@ -157,18 +158,42 @@ def maak_lijnlaag(gdf, id_kolom, naam, info, tolerantie):
     return naar_geojson(laag, tolerantie)
 
 
+def maak_waterschappen():
+    """Waterschappen als vlakken: kleur = gemiddelde totaalscore van alle scenario's erin; in de popup per overstromingstype."""
+    vlakken = gpd.read_parquet(cfg.WATERSCHAPPEN_PARQUET)
+    vlakken["geometry"] = vlakken.geometry.make_valid()  # Ongeldige vlakken repareren
+    per_type = pd.read_parquet(cfg.KWALITEIT_WATERSCHAP_PARQUET)
+
+    scores, aantallen, informatie = [], [], []
+    for naam in vlakken[cfg.KOL_WATERSCHAP]:
+        deel = per_type[(per_type[cfg.KOL_WATERSCHAP] == naam) & per_type[cfg.KOL_TOTAALSCORE].notna()]
+        aantal = int(deel[cfg.KOL_N_SCENARIOS].sum())
+        # Gemiddelde over alle scenario's in het waterschap (gewogen naar het aantal scenario's per type)
+        gemiddelde = (deel[cfg.KOL_TOTAALSCORE] * deel[cfg.KOL_N_SCENARIOS]).sum() / aantal if aantal else None
+        scores.append(round(float(gemiddelde), 1) if gemiddelde else None)
+        aantallen.append(aantal)
+        # Per type: gemiddelde totaalscore en aantal scenario's, voor de popup
+        informatie.append({cfg.OVERSTROMINGSTYPEN.get(r[cfg.KOL_TYPE], r[cfg.KOL_TYPE]):
+                           f"{r[cfg.KOL_TOTAALSCORE]:.1f}".replace(".", ",") + f" ({int(r[cfg.KOL_N_SCENARIOS])} scenario's)"
+                           for _, r in deel.iterrows()})
+
+    laag = gpd.GeoDataFrame({"id": vlakken[cfg.KOL_WATERSCHAP], "naam": vlakken[cfg.KOL_WATERSCHAP], "ki": None,
+                             "score": scores, "n": aantallen, "info": informatie}, geometry=vlakken.geometry, crs=vlakken.crs)
+    return naar_geojson(laag, cfg.SIMPLIFY_WATERSCHAPPEN)
+
+
 # ---------------------------------------------------------------- hoofdprogramma
 
 def main():
     # Scenario's met KI's en breslocatie (stap 02a), met de spreiding herhalingstijd van hun breslocatie (stap 02b)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     scenarios = pd.read_parquet(cfg.METADATA_02A).drop_duplicates(cfg.KOL_CID).dropna(subset=[cfg.KOL_BRES_ID])
     scenarios = scenarios.merge(breslocaties[[cfg.KOL_BRES_ID, cfg.KOL_KI_FREQUENTIE]], on=cfg.KOL_BRES_ID, how="left")
 
     # Breslocaties en de primaire lijnlagen
     bres_geojson, per_bres = maak_breslocaties(scenarios, breslocaties)
-    delen = gpd.read_file(cfg.KWALITEIT_TRAJECTDEEL_GPKG)
-    trajecten = gpd.read_file(cfg.KWALITEIT_TRAJECT_GPKG)
+    delen = gpd.read_parquet(cfg.KWALITEIT_TRAJECTDEEL)
+    trajecten = gpd.read_parquet(cfg.KWALITEIT_TRAJECT)
     lagen = {
         "breslocaties": bres_geojson,
         "trajectdelen": maak_lijnlaag(delen, cfg.KOL_TRAJECTDEEL_ID, "Trajectdeel " + delen[cfg.KOL_TRAJECTDEEL_ID].astype(str),
@@ -181,14 +206,20 @@ def main():
     }
 
     # Niet-primaire keringen (stap 03d), als die er al is
-    if cfg.KWALITEIT_KERINGEN_GPKG.exists():
-        k = gpd.read_file(cfg.KWALITEIT_KERINGEN_GPKG)
+    if cfg.KWALITEIT_KERINGEN.exists():
+        k = gpd.read_parquet(cfg.KWALITEIT_KERINGEN)
         lagen["keringen"] = maak_lijnlaag(k, "kering_id", k["naam"].fillna("(naamloos)"),
                                           [{"Beheerder": schoon(b), "Provincie": schoon(p), "Normfrequentie": schoon(n)}
                                            for b, p, n in zip(k["beheerder"], k["provincie"], k["normfrequentie"])],
                                           cfg.SIMPLIFY_KERINGEN)
     else:
         print("LET OP: keringen (stap 03d) nog niet gemaakt; die laag ontbreekt in het dashboard")
+
+    # Waterschappen (stap 05), als die er al is
+    if cfg.KWALITEIT_WATERSCHAP_PARQUET.exists():
+        lagen["waterschappen"] = maak_waterschappen()
+    else:
+        print("LET OP: waterschappen (stap 05) nog niet gemaakt; die laag ontbreekt in het dashboard")
 
     # Alles wat de webpagina nodig heeft in één pakket
     data = {

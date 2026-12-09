@@ -83,10 +83,11 @@ def main():
     resultaat[cfg.KOL_KI_FREQUENTIE] = resultaat[cfg.KOL_KI_FREQUENTIE].fillna(0).astype(int)
 
     # Opslaan als gpkg
-    resultaat.to_file(cfg.KWALITEIT_BRES_GPKG, driver="GPKG")
+    cfg.KWALITEIT_BRES.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
+    resultaat.to_parquet(cfg.KWALITEIT_BRES, index=False)
 
     # Samenvatting
-    print(f"{len(resultaat)} breslocaties, waarvan {(resultaat[cfg.KOL_N_SCENARIOS] == 0).sum()} zonder scenario's -> {cfg.KWALITEIT_BRES_GPKG}")
+    print(f"{len(resultaat)} breslocaties, waarvan {(resultaat[cfg.KOL_N_SCENARIOS] == 0).sum()} zonder scenario's -> {cfg.KWALITEIT_BRES}")
     print(f"  {cfg.KOL_KI_FREQUENTIE}: {resultaat[cfg.KOL_KI_FREQUENTIE].value_counts().sort_index().to_dict()}")
 
 
