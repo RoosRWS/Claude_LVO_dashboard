@@ -82,9 +82,13 @@ def main():
     resultaat[cfg.KOL_N_SCENARIOS] = resultaat[cfg.KOL_N_SCENARIOS].fillna(0).astype(int)
     resultaat[cfg.KOL_KI_FREQUENTIE] = resultaat[cfg.KOL_KI_FREQUENTIE].fillna(0).astype(int)
 
-    # Opslaan als gpkg
+    # Opslaan als parquet
     cfg.KWALITEIT_BRES.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
     resultaat.to_parquet(cfg.KWALITEIT_BRES, index=False)
+
+    # Kopie als Excel in temp om de resultaten te bekijken (zonder de kaartvorm, die kan Excel niet tonen)
+    cfg.CONTROLE_MAP.mkdir(exist_ok=True)
+    resultaat.drop(columns="geometry", errors="ignore").to_excel(cfg.CONTROLE_MAP / "02b_kwaliteit_bres.xlsx", index=False)
 
     # Samenvatting
     print(f"{len(resultaat)} breslocaties, waarvan {(resultaat[cfg.KOL_N_SCENARIOS] == 0).sum()} zonder scenario's -> {cfg.KWALITEIT_BRES}")

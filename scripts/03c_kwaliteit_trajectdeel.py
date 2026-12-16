@@ -62,6 +62,10 @@ def main():
     cfg.KWALITEIT_TRAJECTDEEL.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
     resultaat.to_parquet(cfg.KWALITEIT_TRAJECTDEEL, index=False)
 
+    # Kopie als Excel in temp om de resultaten te bekijken (zonder de kaartvorm, die kan Excel niet tonen)
+    cfg.CONTROLE_MAP.mkdir(exist_ok=True)
+    resultaat.drop(columns="geometry", errors="ignore").to_excel(cfg.CONTROLE_MAP / "03c_kwaliteit_trajectdeel.xlsx", index=False)
+
     # Samenvatting
     print(f"breslocaties per trajectdeel: {resultaat[cfg.KOL_N_BRESLOCATIES].value_counts().sort_index().to_dict()}")
     print(f"{cfg.KOL_KI_BRESSEN} (5 = goed, 1 = niet goed, 0 = geen breslocatie): {resultaat[cfg.KOL_KI_BRESSEN].value_counts().sort_index().to_dict()} -> {cfg.KWALITEIT_TRAJECTDEEL}")

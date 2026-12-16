@@ -86,10 +86,15 @@
   .ki-info li { padding: 2px 0; }
   .ki-info li b { display: inline-block; min-width: 18px; color: #154273; }
   .ki-info .concept { color: #8a6d00; font-style: italic; margin-top: 4px; font-size: 12px; }
-  /* Sterren (alleen bij BEOORDELING = "sterren"): grijze laag eronder, gele laag erboven met breedte = score */
-  .sterren { position: relative; display: inline-block; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
-  .sterren .leeg { color: #d4d4d4; }
-  .sterren .vol { position: absolute; left: 0; top: 0; overflow: hidden; color: #F9E11E; -webkit-text-stroke: .6px #8a7700; }
+  /* Sterren: grijze rij eronder, gouden rij erboven met breedte = score (ook gedeeltelijke sterren) */
+  .sterren { position: relative; display: inline-flex; vertical-align: -2px; }
+  .sterren > span { display: inline-flex; gap: 2px; }
+  .sterren svg { width: var(--maat); height: var(--maat); flex: none; }
+  .sterren .leeg svg { fill: #E1E4E8; }
+  .sterren .vol { position: absolute; left: 0; top: 0; overflow: hidden; }
+  .sterren .vol svg { fill: #E5A50A; }
+  /* Losse kleine ster achter een cijfer (tabel en uitleg) */
+  .ster-klein svg { width: 12px; height: 12px; fill: #E5A50A; vertical-align: -1px; }
   /* Beoordeling in 3 klassen: gekleurd label (matig / gemiddeld / goed) */
   .oordeel { display: inline-block; padding: 1px 8px; border-radius: 10px; white-space: nowrap; font-size: 13px; }
   .oordeel.groot { font-size: 16px; padding: 3px 12px; }
@@ -156,11 +161,15 @@ function esc(t) {  // Tekst veilig maken voor HTML
 function getal(x) {  // Score als Nederlands getal (komma)
   return (Math.round(x * 10) / 10).toString().replace(".", ",");  // 1 decimaal, komma
 }
+// Eén ster met afgeronde punten, als vectortekening (scherp op elke grootte)
+const STER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27l4.15 2.51c.76.46 1.69-.22 1.49-1.08l-1.1-4.72 3.67-3.18c.67-.58.31-1.68-.57-1.75l-4.83-.41-1.89-4.46c-.34-.81-1.5-.81-1.84 0L9.19 8.63l-4.83.41c-.88.07-1.24 1.17-.57 1.75l3.67 3.18-1.1 4.72c-.2.86.73 1.54 1.49 1.08l4.15-2.5z"/></svg>';
+const STER_KLEIN = `<span class="ster-klein">${STER}</span>`;  // Kleine ster achter een cijfer
 function sterren(score, grootte) {  // HTML voor sterren (ook gedeeltelijke sterren)
   const pct = Math.max(0, Math.min(100, score / 5 * 100));  // Percentage gevuld
-  const stijl = grootte ? `font-size:${grootte}px` : "font-size:16px";  // Lettergrootte
-  return `<span class="sterren" style="${stijl}"><span class="leeg">★★★★★</span>` +  // Grijze sterren
-         `<span class="vol" style="width:${pct}%">★★★★★</span></span>`;  // Gele sterren tot score
+  const rij = STER.repeat(5);  // Vijf sterren naast elkaar
+  return `<span class="sterren" style="--maat:${grootte || 16}px" title="${getal(score)} van 5">` +
+         `<span class="leeg">${rij}</span>` +  // Grijze sterren
+         `<span class="vol" style="width:${pct}%">${rij}</span></span>`;  // Gouden sterren tot de score
 }
 // Welke soort beoordeling het dashboard toont (BEOORDELING in config.py)
 const DRIE_KLASSEN = DATA.beoordeling === "3_klassen";
@@ -228,7 +237,7 @@ function infoBlok(i) {  // Verborgen uitlegblok voor indicator i
   const inf = DATA.kiInfo[i] || {};  // Uitleg uit config.py
   // Regels van de schaal: bij 3 klassen een gekleurd label, anders het aantal sterren
   const schaal = (inf.schaal || []).map(r =>
-    `<li>${DRIE_KLASSEN ? oordeel(Number(r[0]), false) : `<b>${esc(r[0])}★</b>`} ${esc(r[1])}</li>`).join("");
+    `<li>${DRIE_KLASSEN ? oordeel(Number(r[0]), false) : `<b>${esc(r[0])}</b>${STER_KLEIN}`} ${esc(r[1])}</li>`).join("");
   return `<div class="ki-info" id="kiInfo${i}"><b>${esc(DATA.kiLabels[i])}</b><br>${esc(inf.wat || "Geen uitleg beschikbaar.")}` +
          (schaal ? `<ul>${schaal}</ul>` : "") +  // Schaal
          `<div class="klein" style="margin-top:4px">${DATA.kiCheck.includes(i) ? `Check: <span class="check goed">${ICOON_GOED}</span> goed (telt als 5 sterren), <span class="check fout">${ICOON_FOUT}</span> niet goed (telt als 1 ster).` : DRIE_KLASSEN ? "Beoordeling in 3 klassen: matig, gemiddeld of goed." : "Score van 1 (laag) tot 5 sterren (hoog)."} ` +
@@ -435,7 +444,7 @@ function overviewHtml(loc) {  // Overview bij meerdere scenario's: totaal links,
   loc.scenarios.forEach((s, nr) => {
     rechts += `<tr class="klik" onclick="ga(${nr + 1}, event)"><td>${nr + 1}</td><td>${esc(s.datum ?? "?")}</td>` +
          `<td>${esc(jaren(s.herhalingstijd) ?? "?")}</td><td>${s.totaal ? getal(s.totaal) : "&ndash;"}</td>` +
-         inTabel.map(i => `<td>${DATA.kiCheck.includes(i) ? checkHtml(s.ki[i]) : DRIE_KLASSEN ? blokje(s.ki[i]) : (s.ki[i] ? s.ki[i] + " ★" : "&ndash;")}</td>`).join("") + `</tr>`;
+         inTabel.map(i => `<td>${DATA.kiCheck.includes(i) ? checkHtml(s.ki[i]) : DRIE_KLASSEN ? blokje(s.ki[i]) : (s.ki[i] ? `${s.ki[i]} ${STER_KLEIN}` : "&ndash;")}</td>`).join("") + `</tr>`;
   });
   rechts += `</table></div>`;  // Tabel afsluiten
   return `<div class="pp-links">${links}</div><div class="pp-rechts">${rechts}</div>`;  // Twee kolommen

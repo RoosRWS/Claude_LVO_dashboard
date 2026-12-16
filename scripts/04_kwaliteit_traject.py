@@ -55,9 +55,13 @@ def main():
     # Ook als "gemiddelde"-kolom, zodat het dashboard deze check meeneemt in de totaalscore en kleur (onbekend = leeg)
     trajecten[f"{cfg.KOL_KI_BRESSEN}_mean"] = trajecten[cfg.KOL_KI_BRESSEN].replace(0, np.nan)
 
-    # Opslaan als gpkg
+    # Opslaan als parquet
     cfg.KWALITEIT_TRAJECT.parent.mkdir(parents=True, exist_ok=True)  # Map voor de dashboardbestanden aanmaken
     trajecten.to_parquet(cfg.KWALITEIT_TRAJECT, index=False)
+
+    # Kopie als Excel in temp om de resultaten te bekijken (zonder de kaartvorm, die kan Excel niet tonen)
+    cfg.CONTROLE_MAP.mkdir(exist_ok=True)
+    trajecten.drop(columns="geometry", errors="ignore").to_excel(cfg.CONTROLE_MAP / "04_kwaliteit_traject.xlsx", index=False)
     print(f"{len(trajecten)} trajecten, waarvan {(trajecten[cfg.KOL_N_BRESLOCATIES] == 0).sum()} zonder breslocatie -> {cfg.KWALITEIT_TRAJECT}")
 
 

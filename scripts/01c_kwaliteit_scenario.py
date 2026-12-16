@@ -178,6 +178,10 @@ def main():
     # Opslaan als parquet
     metadata.to_parquet(cfg.METADATA_KWALITEIT, index=False)
 
+    # Kopie als Excel in temp om de resultaten te bekijken (zonder de kaartvorm, die kan Excel niet tonen)
+    cfg.CONTROLE_MAP.mkdir(exist_ok=True)
+    metadata.drop(columns="geometry", errors="ignore").to_excel(cfg.CONTROLE_MAP / "01c_kwaliteit_scenario.xlsx", index=False)
+
     # Samenvatting: verdeling van de sterren en checks
     print(f"{len(metadata)} scenario's -> {cfg.METADATA_KWALITEIT}")
     for kolom in cfg.KI_SCENARIO:
