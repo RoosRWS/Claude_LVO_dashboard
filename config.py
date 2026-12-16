@@ -3,22 +3,24 @@
 from pathlib import Path  # Pad-object voor platformonafhankelijke paden
 
 # ---------------------------------------------------------------- soort beoordeling
-# "sterren": 1 tot 5 sterren (grenzen in GRENZEN_STERREN hieronder) en checks (✓/✗, zie KI_CHECKS)
-# "3_klassen": oude indeling matig / gemiddeld / goed (wordt door de nieuwe scripts niet meer gebruikt)
+# 1 tot 5 sterren (grenzen in GRENZEN_STERREN verderop) en checks (✓/✗, zie KI_CHECKS)
 BEOORDELING = "sterren"
 
-# ---------------------------------------------------------------- paden
+# ---------------------------------------------------------------- mappen
 BASIS_MAP = Path(__file__).resolve().parent  # Map waarin dit bestand staat
-DATA_MAP = BASIS_MAP / "data"  # Map met de ruwe shapefiles
-VERWERKT_MAP = DATA_MAP / "processed"  # Map voor de voorbewerkte parquet-bestanden
+DATA_MAP = BASIS_MAP / "data"  # Invoer: alleen de LIWO-metadata (metadata_LIWO_0212.xlsx)
+CONTROLE_MAP = BASIS_MAP / "temp"  # Controlebestanden om zelf te bekijken (Excel, plots); worden bij elke run overschreven
+TUSSEN_MAP = CONTROLE_MAP / "tussenresultaten"  # Tussenresultaten van de stappen (downloads, koppelingen, KI's per scenario)
+DASHBOARD_DATA_MAP = BASIS_MAP / "output" / "dashboard_data"  # Bestanden die het dashboard (stap 06) gebruikt
+DASHBOARD_HTML = BASIS_MAP / "output" / "LVO_dashboard_v2.html"  # Het dashboard zelf (uitvoer van stap 06)
 
-# Ruwe bronbestanden
-SHP_BRES = DATA_MAP / "resultaten_bres.shp"  # Scenario's per breslocatie
-KANSEN_PRIMAIR_2019 = DATA_MAP / "overstromingskansen_actueel_2019_faalkans_primair.gpkg"  # Primaire trajecten (download via WFS)
-KANSEN_PRIMAIR_LIMBURG = DATA_MAP / "overstromingskansen_actueel_2025_faalkans_primair_limburg.gpkg"  # Limburg (download via WFS)
-KANSEN_NIET_PRIMAIR = DATA_MAP / "overstromingskansen_actueel_faalkans_niet_primair.gpkg"  # Regionale keringen (download via WFS)
+# Dit is het metadata-bestand wat gebruikt wordt voor de analyse. 
+METADATA_BRON = DATA_MAP / "metadata_LIWO_0212.xlsx"  # Invoer van stap 00a (LIWO-metadata, versie 2 december)
 
-# Invoer van het kwaliteitsscript (scripts/00_kwaliteit_per_scenario.py)
+# Gedownloade overstromingskansen van LIWO (stap 00d); tussenresultaat
+KANSEN_PRIMAIR_2019 = TUSSEN_MAP / "00d_overig" / "overstromingskansen_actueel_2019_faalkans_primair.gpkg"  # Primaire trajecten
+KANSEN_NIET_PRIMAIR = TUSSEN_MAP / "00d_overig" / "overstromingskansen_actueel_faalkans_niet_primair.gpkg"  # Regionale keringen
+
 # Verplichte metadatavelden voor de KI metadata (stap 01c): het % ingevulde velden bepaalt de sterren
 # (overgenomen uit metadata_info.xlsx)
 VERPLICHTE_VELDEN = [  # Altijd verplicht
@@ -40,22 +42,12 @@ METHODE_MET_BRES = "2d model"  # Bij deze berekeningsmethode horen de bresvelden
 METADATA_LEEG_TEKST = ["", "-"]  # Tekst (na weghalen van spaties); alleen spaties telt dus ook als leeg
 METADATA_LEEG_GETAL = [-999, -9999]  # Codes voor "geen waarde"
 
-# Download van de overstromingskansen via de WFS van LIWO (scripts/00a_download_overstromingskansen.py)
+# Download van de overstromingskansen via de WFS van LIWO (stap 00d)
 WFS_BASIS = "https://basisinformatie-overstromingen.nl/geoserver/LIWO_Basis/wfs"  # WFS-adres
 WFS_KANSEN = {  # WFS-laagnaam -> lokaal GeoPackage-bestand
     "LIWO_Basis:overstromingskansen_actueel_2019_faalkans_primair": KANSEN_PRIMAIR_2019,  # Primair 2019
     "LIWO_Basis:overstromingskansen_actueel_faalkans_niet_primair": KANSEN_NIET_PRIMAIR,  # Niet-primair
 }
-
-# Voorbewerkte uitvoerbestanden
-SCENARIOS_BESTAND = VERWERKT_MAP / "scenarios.parquet"  # Tabel met alle scenario's
-BRESLOCATIES_BESTAND = VERWERKT_MAP / "breslocaties.parquet"  # Unieke breslocaties (punten)
-TRAJECTEN_BESTAND = VERWERKT_MAP / "trajecten_primair.parquet"  # Primaire trajecten (lijnen)
-KERINGEN_BESTAND = VERWERKT_MAP / "keringen_niet_primair.parquet"  # Niet-primaire keringen (lijnen)
-
-# Kopieën om zelf te controleren (in Excel te openen); worden bij elke run overschreven
-CONTROLE_MAP = BASIS_MAP / "temp"
-SCENARIOS_EXCEL = CONTROLE_MAP / "scenarios.xlsx"  # Zelfde inhoud als SCENARIOS_BESTAND
 
 # ---------------------------------------------------------------- coördinaten
 CRS_RD = "EPSG:28992"  # Rijksdriehoekstelsel (bronbestanden)
@@ -73,8 +65,6 @@ KLEUREN = {
 }
 
 # ---------------------------------------------------------------- sterren (KI = kwaliteitsindicator)
-MAX_STERREN = 5  # Maximaal aantal sterren
-
 # KI's die per scenario bepaald worden (stap 01c); 02b, 03a en 04 vatten deze samen. Spreiding herhalingstijd komt per breslocatie (02b)
 KI_SCENARIO = ["KI_metadata", "KI_leeftijd", "KI_resolutie", "KI_software", "KI_onderscheidend", "KI_water"]
 
@@ -96,30 +86,6 @@ KI_ALLEEN_LIJNEN = ["KI_bressen"]
 # KI's die een check zijn (✓ goed / ✗ niet goed) in plaats van sterren; in het gemiddelde telt ✓ als CHECK_GOED en ✗ als CHECK_FOUT
 KI_CHECKS = ["KI_onderscheidend", "KI_water", "KI_bressen"]
 CHECK_GOED, CHECK_FOUT = 5, 1
-
-# ---------------------------------------------------------------- kolomnamen bres-shapefile
-# Mapping van de afgekapte shapefile-namen naar leesbare namen
-BRES_KOLOMMEN = {
-    "Scenario": "scenario_id",  # Uniek scenario-ID
-    "Scenarioda": "scenario_datum",  # Datum van het scenario
-    "Naam buite": "buitenwater",  # Naam buitenwater
-    "Naam doorb": "naam",  # Naam doorbraaklocatie
-    "Gebiedsnaa": "gebied",  # Dijkring/gebied
-    "Duur": "duur",  # Duur van de berekening
-    "Bodemhoogt": "bodemhoogte",  # Gebruikt bodemhoogtemodel
-    "Modelleers": "software",  # Gebruikte software
-    "X (RD_new)": "x_rd",  # X-coördinaat in RD
-    "Y (RD_new)": "y_rd",  # Y-coördinaat in RD
-    "KI_metadat": "ki_metadata",  # Sterren metadata
-    "aantal_ban": "aantal_banden",  # Aantal rasterbanden (geen score)
-    "Leeftijd": "leeftijd",  # Leeftijd scenario in jaren
-    "KI_leeftij": "ki_leeftijd",  # Sterren leeftijd
-    "KI_bodemho": "ki_bodemhoogte",  # Sterren bodemhoogte
-    "KI_softwar": "ki_software",  # Sterren software
-    "KI_resolut": "ki_resolutie",  # Sterren resolutie
-    "KI_frequen": "ki_frequentie",  # Sterren herhalingstijd
-    "Factor_her": "factor_herhalingstijd",  # Hoogste / laagste herhalingstijd op de breslocatie
-}
 
 # ---------------------------------------------------------------- vereenvoudiging (meters, in RD)
 SIMPLIFY_TRAJECTEN = 5  # Tolerantie primaire trajecten
@@ -168,12 +134,7 @@ SCORE_KLASSEN_3 = [
 ]
 SCORE_KLASSEN = SCORE_KLASSEN_3 if BEOORDELING == "3_klassen" else SCORE_KLASSEN_STERREN
 
-# ---------------------------------------------------------------- prestaties
-COORD_PRECISIE = 1e-5  # Afronden van coördinaten in graden (~1 m)
-ZOOM_LAGEN_PAS_VANAF = {"keringen": 11}  # Laag pas getekend vanaf dit zoomniveau, en dan alleen wat in beeld is
-
 # ---------------------------------------------------------------- waterdiepte-kaartje (WMS van LIWO)
-XLSX_METADATA = DATA_MAP / "metadata_LIWO.xlsx"  # Bevat per scenario de werkruimte (hulp) en de kaartuitsnede (RD)
 WMS_BASIS = "https://basisinformatie-overstromingen.nl/geoserver"  # {werkruimte}/scenario_{id}/wms
 
 # ---------------------------------------------------------------- uitleg per indicator (i-knop in het dashboard)
@@ -335,7 +296,6 @@ OVERSTROMINGSTYPEN = {
     "D": "D - Regionaal systeem",  # LIWO_RegionaalSysteem
     "G": "G - Bovenregionale stresstest",  # LIWO_BovenRegionaleStresstest
 }
-KOPPEL_AFSTAND_M = 500  # Een breslocatie telt mee voor de dichtstbijzijnde lijn binnen deze afstand (m)
 # Welke typen scenario's tellen mee bij de gemiddelden van een kaartlaag met lijnen
 KOPPEL_TYPEN = {"primair": ["B"], "niet-primair": ["C"]}
 
@@ -347,10 +307,9 @@ CID_BEGIN_PER_TYPE = {
     "B": "LIWO_Primair__scenario_",  # Primaire keringen
     "C": "LIWO_Regionaal__scenario_",  # Regionale keringen
     "D": "LIWO_RegionaalSysteem__scenario_",  # Regionaal systeem
-    "BRS": "LIWO_BovenRegionaleStresstest__scenario_",  # Bovenregionale stresstest (zo genoemd in complete_scenariolist.csv)
     "G": "LIWO_BovenRegionaleStresstest__scenario_",  # Bovenregionale stresstest (zo genoemd in metadata_LIWO_0212.xlsx)
 }
-METADATA_00A = DATA_MAP / "00a_metadata_LIWO.parquet"  # Uitvoer van stap 00a
+METADATA_00A = TUSSEN_MAP / "00a_metadata_LIWO.parquet"  # Uitvoer van stap 00a
 
 # ---------------------------------------------------------------- stap 00b: download overstromingsrasters
 WCS_URL = "https://geodata.basisinformatie-overstromingen.nl/geoserver/wcs"  # WCS van LIWO
@@ -361,7 +320,7 @@ GRID_Y0 = 650000  # Y-coördinaat bovenrand van het grid
 GRID_KOLOMMEN = 12800  # Aantal kolommen van het grid
 MIN_NAT_PCT = 50  # Een cel telt alleen mee als meer dan dit % van de cel nat is
 VERKLEIN_ALS_FIJNER_DAN = 25  # Rasters met een echte resolutie fijner dan dit (m) worden door de WCS verkleind naar 25 m (sneller, maar minder nauwkeurig)
-DIEPTE_MAP = DATA_MAP / "00b_diepte"  # Uitvoer van stap 00b: één parquet per scenario
+DIEPTE_MAP = TUSSEN_MAP / "00b_diepte"  # Uitvoer van stap 00b: één parquet per scenario
 AANTAL_PARALLEL = 8  # Aantal downloads dat tegelijk loopt (te hoog kan de server of je geheugen overbelasten)
 
 # ---------------------------------------------------------------- stap 00c: download water van PDOK
@@ -373,11 +332,11 @@ WATER_BLOK = 5  # Water wordt eerst op blokjes van 5 m getekend, zodat we per 25
 NL_GRENZEN = (-7000, 289000, 300000, 629000)  # Nederland in RD: xmin, ymin, xmax, ymax
 WATER_TEGEL = 25000  # Grootte van een tegel in meter (het gebied wordt in tegels opgehaald)
 TESTGEBIED = (118000, 483000, 126000, 489000)  # Stuk Amsterdam, voor een snelle test
-WATER_MAP = DATA_MAP / "00c_water"  # Uitvoer van stap 00c
+WATER_MAP = TUSSEN_MAP / "00c_water"  # Uitvoer van stap 00c
 
 # ---------------------------------------------------------------- stap 00d: download overig (trajecten, keringen, breslocaties)
-OVERIG_MAP = DATA_MAP / "00d_overig"  # Uitvoer van stap 00d (parquet)
-BRESLOCATIES_GPKG = DATA_MAP / "breslocaties_LIWO.gpkg"  # Gedownloade breslocaties (alle vijf de lagen samen)
+OVERIG_MAP = TUSSEN_MAP / "00d_overig"  # Uitvoer van stap 00d (parquet)
+BRESLOCATIES_GPKG = OVERIG_MAP / "breslocaties_LIWO.gpkg"  # Gedownloade breslocaties (alle vijf de lagen samen)
 WFS_BRESLOCATIES = {  # WFS-laagnaam -> overstromingstype (zelfde letters als in de metadata)
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_buitendijks": "A",  # Buitendijks
     "LIWO_Basis:gebiedsindeling_doorbraaklocaties_primair": "B",  # Primaire keringen
@@ -387,15 +346,14 @@ WFS_BRESLOCATIES = {  # WFS-laagnaam -> overstromingstype (zelfde letters als in
 }
 WATERSCHAPPEN_LAAG = "LIWO_Basis:administratieve_grenzen_waterschappen"  # WFS-laag met de omlijning van de waterschappen
 # Map met de bestanden die het dashboard (stap 06) gebruikt; de scripts schrijven daar direct naartoe
-DASHBOARD_DATA_MAP = BASIS_MAP / "output" / "dashboard_data"
 WATERSCHAPPEN_PARQUET = DASHBOARD_DATA_MAP / "waterschappen.parquet"  # Waterschappen (vlakken, in RD); voor stap 05 en het dashboard
 KOL_WATERSCHAP = "waterschap"  # Naam van het waterschap (kolom in de LIWO-laag)
 
-# ---------------------------------------------------------------- kolomnamen in de metadata (complete_scenariolist.csv)
+# ---------------------------------------------------------------- kolomnamen in de metadata (metadata_LIWO_0212.xlsx)
 # Alle scripts verwijzen hiernaar, zodat een naam maar op één plek aangepast hoeft te worden
 KOL_ID = "Scenario ID"  # Scenarionummer
 KOL_CID = "CID"  # Coverage-ID van de WCS (gemaakt in stap 00a)
-KOL_TYPE = "Type overstroming"  # A, B, C, D of BRS
+KOL_TYPE = "Type overstroming"  # A, B, C, D of G
 KOL_FREQUENTIE = "Overschrijdingsfrequentie"  # Herhalingstijd in jaren
 KOL_X = "x-coordinaten doorbraaklocatie"  # X in RD
 KOL_Y = "y-coordinaten doorbraaklocatie"  # Y in RD
@@ -404,7 +362,7 @@ KOL_SCHADE = "Totaal schade"  # Schade in euro's
 KOL_SLACHTOFFERS = "Totaal slachtoffers"  # Aantal slachtoffers
 
 # ---------------------------------------------------------------- stap 01a: overlap tussen scenario's
-METADATA_01A = DATA_MAP / "01a_metadata_LIWO.parquet"  # Uitvoer van stap 01a
+METADATA_01A = TUSSEN_MAP / "01a_metadata_LIWO.parquet"  # Uitvoer van stap 01a
 AANTAL_BUREN = 5  # Met hoeveel dichtstbijzijnde scenario's wordt de overlap vergeleken
 # Kolommen die stap 01a toevoegt
 KOL_MEESTE_OVERLAP_SCENARIO = "Meeste_overlap_scenario"  # Scenario ID van de buur met de meeste overlap
@@ -420,7 +378,7 @@ KOL_WATER_CELLEN_BUITEN_STROOK = "Water_overlap_cellen_buiten_oeverstrook"  # Ze
 WATER_STROOK_MAX_CELLEN = 4  # Oeverstrook = modelresolutie (minstens 1, hoogstens 4 cellen van 25 m)
 
 # ---------------------------------------------------------------- stap 01c: kwaliteit per scenario
-METADATA_KWALITEIT = DATA_MAP / "01c_metadata_LIWO.parquet"  # Uitvoer van stap 01c (metadata + KI's)
+METADATA_KWALITEIT = TUSSEN_MAP / "01c_metadata_LIWO.parquet"  # Uitvoer van stap 01c (metadata + KI's)
 KOL_DATUM = "Scenariodatum"  # Datum van het scenario
 KOL_METHODE = "Berekeningsmethode"  # Bijv. 2d model, bakjesmodel
 KOL_LEEFTIJD = "Leeftijd"  # Leeftijd van het scenario in jaren (gemaakt in stap 01c)
@@ -463,10 +421,10 @@ KOL_KI_FREQUENTIE = "KI_frequentie"  # Spreiding van de herhalingstijd: 1 tot 5 
 
 # ---------------------------------------------------------------- stap 03a/03b: breslocaties koppelen aan lijnen
 TRAJECTEN_PARQUET = OVERIG_MAP / "trajecten_primair.parquet"  # Primaire trajectdelen (uit stap 00d)
-KOPPELING_TRAJECTDEEL = DATA_MAP / "03a_koppeling_bres_trajectdeel.parquet"  # Uitvoer van stap 03a: breslocatie -> trajectdeel
+KOPPELING_TRAJECTDEEL = TUSSEN_MAP / "03a_koppeling_bres_trajectdeel.parquet"  # Uitvoer van stap 03a: breslocatie -> trajectdeel
 KERINGEN_PARQUET = OVERIG_MAP / "keringen_niet_primair.parquet"  # Niet-primaire keringen (uit stap 00d)
 KOPPEL_AFSTAND_KERING_M = 500  # Een regionale breslocatie hoort bij de dichtstbijzijnde kering binnen deze afstand (m)
-KOPPELING_KERING = DATA_MAP / "03b_koppeling_bres_kering.parquet"  # Uitvoer van stap 03b: breslocatie -> regionale kering
+KOPPELING_KERING = TUSSEN_MAP / "03b_koppeling_bres_kering.parquet"  # Uitvoer van stap 03b: breslocatie -> regionale kering
 # ---------------------------------------------------------------- stap 03c/03d: kwaliteit per trajectdeel en per kering
 KWALITEIT_TRAJECTDEEL = DASHBOARD_DATA_MAP / "03c_kwaliteit_trajectdeel.parquet"  # Uitvoer van stap 03c
 KWALITEIT_KERINGEN = DASHBOARD_DATA_MAP / "03d_kwaliteit_keringen.parquet"  # Uitvoer van stap 03d
@@ -488,7 +446,6 @@ KWALITEIT_WATERSCHAP_EXCEL = CONTROLE_MAP / "05_kwaliteit_waterschap.xlsx"  # Ze
 SIMPLIFY_WATERSCHAPPEN = 50  # Tolerantie (m) om de waterschapsvlakken eenvoudiger te maken voor het dashboard
 
 # ---------------------------------------------------------------- stap 06: dashboard
-DASHBOARD_HTML = BASIS_MAP / "output" / "LVO_dashboard_v2.html"  # Uitvoer van stap 06 (nieuwe naam: het oude dashboard blijft bestaan)
 # Lettertypes van LIWO (Rijksoverheid Sans) in assets/fonts; stap 06 zet ze in het HTML-bestand (familie, bestand, dikte, stijl)
 LETTERTYPES = [
     ("RijksoverheidSansText", "ROsanswebtextregular.woff", 400, "normal"),

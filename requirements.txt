@@ -6,3 +6,7 @@ numpy
 pandas
 openpyxl
 requests
+rasterio
+scipy
+pyproj
+matplotlib

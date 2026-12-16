@@ -17,7 +17,7 @@ import config as cfg  # Eigen configuratie
 def main():
     # Scenario's (elk één keer) met leeftijd, resolutie en metadata (stap 01c), en breslocaties met hun spreiding (stap 02b)
     scenarios = pd.read_parquet(cfg.METADATA_KWALITEIT).drop_duplicates(cfg.KOL_CID)
-    breslocaties = gpd.read_file(cfg.KWALITEIT_BRES_GPKG)
+    breslocaties = gpd.read_parquet(cfg.KWALITEIT_BRES)
     resolutie = pd.to_numeric(scenarios[cfg.KOL_RESOLUTIE], errors="coerce")
 
     # Per KI de waarden waarover de grenzen bepaald worden (onbekend telt niet mee)

@@ -1,5 +1,7 @@
-data
-output
+output/dashboard_data
 temp
+archief
+CLAUDE.md
+.~lock
 
 __pycache__

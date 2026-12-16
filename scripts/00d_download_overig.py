@@ -82,12 +82,14 @@ def download_waterschappen():
 
 
 def main():
+    # Uitvoermap aanmaken (als die nog niet bestaat)
+    cfg.OVERIG_MAP.mkdir(parents=True, exist_ok=True)
+
     # Stap 1: download alles van LIWO
     download_kansen()
     breslocaties = download_breslocaties()
 
     # Stap 2: bereid trajecten en keringen voor en sla alles op als parquet
-    cfg.OVERIG_MAP.mkdir(parents=True, exist_ok=True)
     trajecten = maak_trajecten()
     trajecten.to_parquet(cfg.OVERIG_MAP / "trajecten_primair.parquet", index=False)
     print(f"trajecten_primair: {len(trajecten)} lijnen")
